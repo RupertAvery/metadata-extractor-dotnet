@@ -385,13 +385,25 @@ namespace MetadataExtractor
                 {
                     // TODO no guarantee bytes after the UTF8 name are valid UTF8 -- only read as many as needed
                     var idCode = Encoding.UTF8.GetString(commentBytes, 0, 8).TrimEnd('\0', ' ');
-                    if (encodingMap.TryGetValue(idCode, out var encoding))
+
+                    if (idCode == "UNICODE")
                     {
+                        var encoding = commentBytes[8] == 0 ? Encoding.BigEndianUnicode : Encoding.Unicode;
                         var text = encoding.GetString(commentBytes, 8, commentBytes.Length - 8);
-                        if (encoding == Encoding.ASCII)
-                            text = text.Trim('\0', ' ');
                         return text;
                     }
+                    else
+                    {
+                        if (encodingMap.TryGetValue(idCode, out var encoding))
+                        {
+                            var text = encoding.GetString(commentBytes, 8, commentBytes.Length - 8);
+                            if (encoding == Encoding.ASCII)
+                                text = text.Trim('\0', ' ');
+                            return text;
+                        }
+                    }
+
+
                 }
 
                 // special handling fell through, return a plain string representation
