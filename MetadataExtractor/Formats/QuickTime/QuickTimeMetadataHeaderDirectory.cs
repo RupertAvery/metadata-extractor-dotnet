@@ -40,6 +40,8 @@ namespace MetadataExtractor.Formats.QuickTime
         public const int TagAndroidVersion = 34;
         public const int TagAndroidManufacturer = 35;
         public const int TagAndroidModel = 36;
+        public const int ILstTool = 1000;
+        public const int ILstComment = 1001;
 
         public override string Name => "QuickTime Metadata Header";
 
@@ -81,6 +83,8 @@ namespace MetadataExtractor.Formats.QuickTime
             { TagAndroidVersion,       "Android Version" },
             { TagAndroidManufacturer,  "Android Manufacturer" },
             { TagAndroidModel,         "Android Model" },
+            { ILstTool,         "Tool" },
+            { ILstComment,         "Comment" },
         };
 
         private static readonly Dictionary<string, int> _nameTagMap = new()
@@ -121,6 +125,8 @@ namespace MetadataExtractor.Formats.QuickTime
             { "com.android.version",                    TagAndroidVersion },
             { "com.android.manufacturer",               TagAndroidManufacturer },
             { "com.android.model",                      TagAndroidModel },
+            { "\u00a9too",                      ILstTool },
+            { "\u00a9cmt",                      ILstComment },
         };
 
         public QuickTimeMetadataHeaderDirectory() : base(_tagNameMap)

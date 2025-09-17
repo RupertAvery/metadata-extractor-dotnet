@@ -2,6 +2,8 @@
 
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.Exif.Makernotes;
+using MetadataExtractor.Formats.Iso14496;
+//using MetadataExtractor.Formats.Iso14496.Boxes;
 using MetadataExtractor.Formats.Tiff;
 using MetadataExtractor.Formats.Xmp;
 
@@ -138,6 +140,72 @@ namespace MetadataExtractor.Formats.QuickTime
                         var xmpBytes = a.Reader.GetNullTerminatedBytes((int)a.BytesLeft);
                         var xmpDirectory = new XmpReader().Extract(xmpBytes);
                         directories.Add(xmpDirectory);
+                        break;
+                    case 0x6D657461: // meta
+                        var version = a.Reader.GetByte();
+                        var flags = a.Reader.GetBytes(3);
+                        var size = a.Reader.GetUInt32();
+                        var type = a.Reader.GetUInt32();
+
+                        if (type != 0x68646C72) // hdlr
+                        {
+                            GetMetaHeaderDirectory().AddError($"Unexpected type {type.ToString("X")}");
+                            a.Reader.Skip(size);
+                        }
+                        else
+                        {
+                            version = a.Reader.GetByte();
+                            flags = a.Reader.GetBytes(3);
+                            a.Reader.GetUInt32(); // pre_defined 
+                            var handlerType = a.Reader.GetUInt32();
+
+                            if (TypeStringConverter.ToTypeString(handlerType) == "mdta")
+                            {
+                                a.Reader.Skip(size - 16);
+                            }
+                            else if (TypeStringConverter.ToTypeString(handlerType) == "mdir")
+                            {
+                                var handlerName = a.Reader.GetNullTerminatedBytes((int)a.BytesLeft);
+
+                                if (Encoding.UTF8.GetString(handlerName) == "appl")
+                                {
+                                    a.Reader.GetUInt32();
+                                    a.Reader.GetUInt32();
+                                    var totalSize = a.Reader.GetUInt32();
+                                    type = a.Reader.GetUInt32();
+                                    if (type == 0x696C7374) // ilst
+                                    {
+                                        uint currentSize = 24;
+                                        while (currentSize < totalSize)
+                                        {
+                                            size = a.Reader.GetUInt32();
+                                            var tagType = a.Reader.GetUInt32(); // @too, @cmt...
+
+                                            size = a.Reader.GetUInt32();
+                                            type = a.Reader.GetUInt32();
+                                            if (type == 0x64617461) // data
+                                            {
+                                                var dataType = a.Reader.GetUInt32();
+                                                var locale = a.Reader.GetUInt32();
+                                                var bytes = a.Reader.GetBytes((int)size - 16);
+                                                if (dataType == 1)
+                                                {
+                                                    var value = Encoding.UTF8.GetString(bytes);
+                                                    QuickTimeMetadataHeaderDirectory.TryGetTag(
+                                                        TypeStringConverter.ToTypeString(tagType), out int tag);
+
+                                                    GetMetaHeaderDirectory().Set(tag, value);
+                                                }
+                                            }
+
+                                            currentSize += size;
+                                        }
+
+                                    }
+                                }
+                            }
+                        }
+
                         break;
                 }
             }
