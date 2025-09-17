@@ -1,16 +1,11 @@
 ﻿// Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
 using MetadataExtractor.Formats.Exif;
+using MetadataExtractor.Formats.Icc;
 using MetadataExtractor.Formats.Iso14496;
 using MetadataExtractor.Formats.Iso14496.Boxes;
-using MetadataExtractor.Formats.Icc;
 using MetadataExtractor.Formats.QuickTime;
 using MetadataExtractor.Formats.Xmp;
-#if NET35
-using DirectoryList = System.Collections.Generic.IList<MetadataExtractor.Directory>;
-#else
-using DirectoryList = System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory>;
-#endif
 
 namespace MetadataExtractor.Formats.Heif
 {
@@ -20,7 +15,7 @@ namespace MetadataExtractor.Formats.Heif
         private const int ExifTag = 0x45786966; // "Exif"
         private const int MimeTag = 0x6D696D65; // "mime"
 
-        public static DirectoryList ReadMetadata(Stream stream)
+        public static IReadOnlyList<Directory> ReadMetadata(Stream stream)
         {
             var directories = new List<Directory>();
 
@@ -39,8 +34,9 @@ namespace MetadataExtractor.Formats.Heif
             ParseQuickTimeTest();
 
             uint primaryItem = boxes.Descendant<PrimaryItemBox>()?.PrimaryItem ?? uint.MaxValue;
-            var itemRefs = (boxes.Descendant<ItemReferenceBox>()?.Boxes ?? new SingleItemTypeReferenceBox[0])
-                .Where(i => i.Type == BoxTypes.ThmbTag || i.Type == BoxTypes.CdscTag || i.Type == BoxTypes.MimeTag).ToList();
+            var itemRefs = (boxes.Descendant<ItemReferenceBox>()?.Boxes ?? Array.Empty<SingleItemTypeReferenceBox>())
+                .Where(i => i.Type is BoxTypes.ThmbTag or BoxTypes.CdscTag or BoxTypes.MimeTag)
+                .ToList();
 
             ParseImageProperties();
 
@@ -71,7 +67,7 @@ namespace MetadataExtractor.Formats.Heif
                     {
                         dir.Set(
                             QuickTimeFileTypeDirectory.TagCompatibleBrands,
-                            string.Join(", ", ftype.CompatibleBrandStrings.ToArray()));
+                            string.Join(", ", ftype.CompatibleBrandStrings));
                     }
 
                     directories.Add(dir);
@@ -81,25 +77,25 @@ namespace MetadataExtractor.Formats.Heif
             void ParseImageProperties()
             {
                 uint[] allPrimaryTiles = (boxes.Descendant<ItemReferenceBox>()?.Boxes ?? new SingleItemTypeReferenceBox[0])
-                    .SelectMany(i => i.FromItemId == primaryItem && i.Type == BoxTypes.DimgTag ? i.ToItemIds : new uint[0])
+                    .SelectMany(i => i.FromItemId == primaryItem && i.Type == BoxTypes.DimgTag ? i.ToItemIds : [])
                     .ToArray();
                 var itemPropertyBox = boxes.Descendant<ItemPropertyBox>();
                 if (itemPropertyBox is null)
                     return;
-                var props = itemPropertyBox.Boxes.Descendant<ItemPropertyContainerBox>()?.Boxes;
+                var containers = itemPropertyBox.Boxes.Descendant<ItemPropertyContainerBox>()?.Boxes;
                 var associations = itemPropertyBox.Boxes.Descendant<ItemPropertyAssociationBox>();
 
-                if (props is not null && associations is not null)
+                if (containers is not null && associations is not null)
                 {
                     ParsePropertyBoxes(
                         "HEIC Primary Item Properties",
-                        ImageProperties(primaryItem, allPrimaryTiles, associations, props));
+                        ImageProperties(primaryItem, allPrimaryTiles, associations, containers));
 
                     foreach (var itemRef in itemRefs)
                     {
                         ParsePropertyBoxes(
                             "HEIC Thumbnail Properties",
-                            ImageProperties(itemRef.FromItemId, new uint[0], associations, props));
+                            ImageProperties(itemRef.FromItemId, [], associations, containers));
                     }
                 }
 
@@ -109,22 +105,26 @@ namespace MetadataExtractor.Formats.Heif
                     uint primaryId,
                     uint[] secondary,
                     ItemPropertyAssociationBox associations,
-                    IList<Box> props)
+                    IList<Box> containers)
                 {
-                    return DirectProperties(primaryId, associations, props)
+                    return DirectProperties(primaryId, associations, containers)
                         .Concat(
-                            (from associationBox in associations.Entries.Where(i => secondary.Contains(i.ItemId))
-                             from propIndex in associationBox.Properties
-                             let i = props.ElementAt(propIndex.Index - 1)
-                             where i is DecoderConfigurationBox || i is ColorInformationBox
-                             select i)
+                            (from entry in associations.Entries.Where(i => secondary.Contains(i.ItemId))
+                             from prop in entry.Properties
+                             let index = prop.Index - 1
+                             where index >= 0 && index < containers.Count
+                             let container = containers[index]
+                             where container is DecoderConfigurationBox or ColorInformationBox
+                             select container)
                             .Distinct());
 
-                    static IEnumerable<Box> DirectProperties(uint primaryId, ItemPropertyAssociationBox associations, IList<Box> props)
+                    static IEnumerable<Box> DirectProperties(uint primaryId, ItemPropertyAssociationBox associations, IList<Box> containers)
                     {
-                        return from associationBox in associations.Entries.Where(i => i.ItemId == primaryId)
-                               from propIndex in associationBox.Properties
-                               select props.ElementAt(propIndex.Index - 1);
+                        return from entry in associations.Entries.Where(i => i.ItemId == primaryId)
+                               from prop in entry.Properties
+                               let index = prop.Index - 1
+                               where index >= 0 && index < containers.Count
+                               select containers[index];
                     }
                 }
 
@@ -290,7 +290,7 @@ namespace MetadataExtractor.Formats.Heif
                         var exifBytes = GetExifBytes();
 
                         var parser = new ExifReader();
-                        var dirs = parser.Extract(new ByteArrayReader(exifBytes));
+                        var dirs = parser.Extract(new ByteArrayReader(exifBytes), exifStartOffset: 0);
                         directories.AddRange(dirs);
 
                         byte[] GetExifBytes()

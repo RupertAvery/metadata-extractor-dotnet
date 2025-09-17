@@ -3,7 +3,6 @@
 namespace MetadataExtractor.Formats.FileType
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public class FileTypeDirectory : Directory
     {
         public const int TagDetectedFileTypeName = 1;
@@ -19,7 +18,6 @@ namespace MetadataExtractor.Formats.FileType
             { TagExpectedFileNameExtension, "Expected File Name Extension" },
         };
 
-        [SuppressMessage("ReSharper", "VirtualMemberCallInConstructor")]
         public FileTypeDirectory(Util.FileType fileType) : base(_tagNameMap)
         {
             SetDescriptor(new FileTypeDescriptor(this));
@@ -30,11 +28,11 @@ namespace MetadataExtractor.Formats.FileType
             Set(TagDetectedFileTypeLongName, fileType.GetLongName());
 
             var mimeType = fileType.GetMimeType();
-            if (mimeType != null)
+            if (mimeType is not null)
                 Set(TagDetectedFileMimeType, mimeType);
 
             var extension = fileType.GetCommonExtension();
-            if (extension != null)
+            if (extension is not null)
                 Set(TagExpectedFileNameExtension, extension);
         }
 

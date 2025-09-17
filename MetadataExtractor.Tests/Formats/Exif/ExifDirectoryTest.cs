@@ -1,9 +1,8 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.Jpeg;
 
-namespace MetadataExtractor.Tests.Formats.Exif
+namespace MetadataExtractor.Formats.Exif
 {
     /// <summary>
     /// Unit tests for <see cref="ExifSubIfdDirectory"/>, <see cref="ExifIfd0Directory"/>, <see cref="ExifThumbnailDirectory"/>.
@@ -16,7 +15,7 @@ namespace MetadataExtractor.Tests.Formats.Exif
         {
             Directory subIfdDirectory = new ExifSubIfdDirectory();
             Directory ifd0Directory = new ExifIfd0Directory();
-            Directory thumbDirectory = new ExifThumbnailDirectory();
+            Directory thumbDirectory = new ExifThumbnailDirectory(exifStartOffset: 0);
             Assert.False(subIfdDirectory.HasError);
             Assert.False(ifd0Directory.HasError);
             Assert.False(thumbDirectory.HasError);
@@ -43,10 +42,9 @@ namespace MetadataExtractor.Tests.Formats.Exif
         public void GeoLocation()
         {
             var gpsDirectory = ExifReaderTest.ProcessSegmentBytes<GpsDirectory>("Data/withExifAndIptc.jpg.app1.0", JpegSegmentType.App1);
-            var geoLocation = gpsDirectory.GetGeoLocation();
-            Assert.NotNull(geoLocation);
-            Assert.Equal(54.989666666666665, geoLocation!.Latitude);
-            Assert.Equal(-1.9141666666666666, geoLocation!.Longitude);
+            Assert.True(gpsDirectory.TryGetGeoLocation(out GeoLocation geoLocation));
+            Assert.Equal(54.989666666666665, geoLocation.Latitude);
+            Assert.Equal(-1.9141666666666666, geoLocation.Longitude);
         }
 
         [Fact]

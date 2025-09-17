@@ -6,14 +6,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// Provides human-readable string representations of tag values stored in a <see cref="ReconyxHyperFireMakernoteDirectory"/>.
     /// </summary>
     /// <author>Todd West http://cascadescarnivoreproject.blogspot.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class ReconyxHyperFireMakernoteDescriptor : TagDescriptor<ReconyxHyperFireMakernoteDirectory>
+    public sealed class ReconyxHyperFireMakernoteDescriptor(ReconyxHyperFireMakernoteDirectory directory)
+        : TagDescriptor<ReconyxHyperFireMakernoteDirectory>(directory)
     {
-        public ReconyxHyperFireMakernoteDescriptor(ReconyxHyperFireMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             switch (tagType)
@@ -27,7 +22,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
                     return Directory.GetString(tagType);
                 case ReconyxHyperFireMakernoteDirectory.TagSequence:
                     var sequence = Directory.GetInt32Array(tagType);
-                    return sequence != null ? $"{sequence[0]}/{sequence[1]}" : base.GetDescription(tagType);
+                    return sequence is not null ? $"{sequence[0]}/{sequence[1]}" : base.GetDescription(tagType);
                 case ReconyxHyperFireMakernoteDirectory.TagEventNumber:
                     return Directory.GetUInt32(tagType).ToString();
                 case ReconyxHyperFireMakernoteDirectory.TagMotionSensitivity:

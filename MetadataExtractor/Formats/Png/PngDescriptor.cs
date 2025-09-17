@@ -3,14 +3,9 @@
 namespace MetadataExtractor.Formats.Png
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class PngDescriptor : TagDescriptor<PngDirectory>
+    public sealed class PngDescriptor(PngDirectory directory)
+        : TagDescriptor<PngDirectory>(directory)
     {
-        public PngDescriptor(PngDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -78,13 +73,7 @@ namespace MetadataExtractor.Formats.Png
         {
             return Directory.GetObject(PngDirectory.TagTextualData) is not IList<KeyValuePair> pairs
                 ? null
-                : string.Join(
-                    "\n",
-                    pairs.Select(kv => $"{kv.Key}: {kv.Value}")
-#if NET35
-                    .ToArray()
-#endif
-                    );
+                : string.Join("\n", pairs.Select(kv => $"{kv.Key}: {kv.Value}"));
         }
 
         public string? GetBackgroundColorDescription()
@@ -93,10 +82,10 @@ namespace MetadataExtractor.Formats.Png
             if (bytes is null)
                 return null;
 
-            var reader = new SequentialByteArrayReader(bytes);
+            var reader = new BufferReader(bytes, isBigEndian: true);
             try
             {
-                // TODO do we need to normalise these based upon the bit depth?
+                // TODO do we need to normalize these based upon the bit depth?
                 switch (bytes.Length)
                 {
                     case 1:

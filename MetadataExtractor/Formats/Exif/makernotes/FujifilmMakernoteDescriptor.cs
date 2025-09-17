@@ -23,14 +23,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// </list>
     /// </summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class FujifilmMakernoteDescriptor : TagDescriptor<FujifilmMakernoteDirectory>
+    public sealed class FujifilmMakernoteDescriptor(FujifilmMakernoteDirectory directory)
+        : TagDescriptor<FujifilmMakernoteDirectory>(directory)
     {
-        public FujifilmMakernoteDescriptor(FujifilmMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -63,7 +58,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             };
         }
 
-        private string? GetMakernoteVersionDescription()
+        public string? GetMakernoteVersionDescription()
         {
             return GetVersionBytesDescription(FujifilmMakernoteDirectory.TagMakernoteVersion, 2);
         }
@@ -351,6 +346,11 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
                 0x400 => "F4/Velvia",
                 0x500 => "Pro Neg. Std",
                 0x501 => "Pro Neg. Hi",
+                0x600 => "Classic Chrome",
+                0x700 => "Eterna",
+                0x800 => "Classic Negative",
+                0x900 => "Bleach Bypass",
+                0xa00 => "Nostalgic Neg",
                 _ => "Unknown (" + value + ")",
             };
         }

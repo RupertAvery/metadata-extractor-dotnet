@@ -1,5 +1,7 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
+using System.Buffers;
+
 namespace MetadataExtractor.Formats.Iptc
 {
     public static class Iso2022Converter
@@ -7,11 +9,12 @@ namespace MetadataExtractor.Formats.Iptc
         private const int Dot = 0xe280a2;
         private const byte LatinCapitalA = (byte)'A';
         private const byte LatinCapitalG = (byte)'G';
+        private const byte MinusSign = (byte)'-';
         private const byte PercentSign = (byte)'%';
         private const byte Esc = 0x1B;
 
         /// <summary>Attempts to convert the given ISO2022 escape sequence to an encoding name.</summary>
-        public static string? ConvertEscapeSequenceToEncodingName(byte[] bytes)
+        public static string? ConvertEscapeSequenceToEncodingName(ReadOnlySpan<byte> bytes)
         {
             if (bytes.Length > 2 && bytes[0] == Esc && bytes[1] == PercentSign && bytes[2] == LatinCapitalG)
                 return "UTF-8";
@@ -19,12 +22,15 @@ namespace MetadataExtractor.Formats.Iptc
             if (bytes.Length > 3 && bytes[0] == Esc && (bytes[3] | (bytes[2] << 8) | (bytes[1] << 16)) == Dot && bytes[4] == LatinCapitalA)
                 return "ISO-8859-1";
 
+            if (bytes.Length > 2 && bytes[0] == Esc && bytes[1] == MinusSign && bytes[2] == LatinCapitalA)
+                return "ISO-8859-1";
+
             return null;
         }
 
         /// <summary>Attempts to guess the encoding of a string provided as a byte array.</summary>
         /// <remarks>
-        /// Encodings trialled are, in order:
+        /// Encodings trialed are, in order:
         /// <list type="bullet">
         ///   <item>UTF-8</item>
         ///   <item>ISO-8859-1</item>
@@ -39,7 +45,7 @@ namespace MetadataExtractor.Formats.Iptc
         /// The two other checks are less reliable.
         /// </remarks>
         /// <param name="bytes">some text as bytes</param>
-        /// <returns>the name of the encoding or null if none could be guessed</returns>
+        /// <returns>the name of the encoding or <see langword="null"/> if none could be guessed</returns>
         internal static Encoding? GuessEncoding(byte[] bytes)
         {
             // First, give ASCII a shot
@@ -55,11 +61,7 @@ namespace MetadataExtractor.Formats.Iptc
 
             if (ascii)
             {
-#if NETSTANDARD1_3
-                return Encoding.UTF8;
-#else
                 return Encoding.ASCII;
-#endif
             }
 
             var utf8 = false;
@@ -78,25 +80,30 @@ namespace MetadataExtractor.Formats.Iptc
                 return Encoding.UTF8;
 
             Encoding[] encodings =
-            {
+            [
                 Encoding.UTF8,
                 Encoding.GetEncoding("iso-8859-1") // Latin-1
-            };
+            ];
 
             foreach (var encoding in encodings)
             {
-                Debug.Assert(encoding != null);
+                char[] charBuffer = ArrayPool<char>.Shared.Rent(encoding.GetMaxCharCount(bytes.Length));
+
                 try
                 {
-                    // ReSharper disable once ReturnValueOfPureMethodIsNotUsed
-                    var s = encoding!.GetString(bytes, 0, bytes.Length);
-                    if (s.IndexOf((char)65533) != -1)
+                    int charCount = encoding.GetChars(bytes, 0, bytes.Length, charBuffer, 0);
+
+                    if (charBuffer.AsSpan(0, charCount).IndexOf((char)0xFFFD) != -1)
                         continue;
                     return encoding;
                 }
                 catch
                 {
                     // fall through...
+                }
+                finally
+                {
+                    ArrayPool<char>.Shared.Return(charBuffer);
                 }
             }
 

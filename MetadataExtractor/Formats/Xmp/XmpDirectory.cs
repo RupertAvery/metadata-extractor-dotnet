@@ -16,7 +16,6 @@ namespace MetadataExtractor.Formats.Xmp
     /// </remarks>
     /// <author>Torsten Skadell</author>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class XmpDirectory : Directory
     {
         public const int TagXmpValueCount = 0xFFFF;
@@ -49,7 +48,7 @@ namespace MetadataExtractor.Formats.Xmp
         public IDictionary<string, string> GetXmpProperties()
         {
             var propertyValueByPath = new Dictionary<string, string>();
-            if (XmpMeta != null)
+            if (XmpMeta is not null)
             {
                 try
                 {
@@ -59,7 +58,7 @@ namespace MetadataExtractor.Formats.Xmp
                         var prop = (IXmpPropertyInfo)i.Next();
                         var path = prop.Path;
                         var value = prop.Value;
-                        if (path != null && value != null)
+                        if (path is not null && value is not null)
                             propertyValueByPath.Add(path, value);
                     }
                 }
@@ -80,7 +79,7 @@ namespace MetadataExtractor.Formats.Xmp
             {
                 var prop = (IXmpPropertyInfo)i.Next();
 
-                if (prop.Path != null)
+                if (prop.Path is not null)
                     valueCount++;
             }
 

@@ -3,15 +3,14 @@
 namespace MetadataExtractor.Formats.Wav
 {
     /// <author>Dmitry Shechtman</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class WavFactDirectory : Directory
     {
         public const int TagSampleLength = 1;
 
         private readonly string[] _tagNames =
-        {
+        [
             "Number of Samples"
-        };
+        ];
 
         public WavFactDirectory() : base(null)
         {
@@ -25,7 +24,7 @@ namespace MetadataExtractor.Formats.Wav
             tagName = tagType > 0 && tagType <= _tagNames.Length
                 ? _tagNames[tagType - 1]
                 : null;
-            return tagName != null;
+            return tagName is not null;
         }
     }
 }

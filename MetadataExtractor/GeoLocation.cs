@@ -1,34 +1,26 @@
 ﻿// Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using JetBrains.Annotations;
 using MetadataExtractor.Formats.Exif;
 
 namespace MetadataExtractor
 {
-    /// <summary>Represents a latitude and longitude pair, giving a position on earth in spherical coordinates.</summary>
+    /// <summary>
+    /// Represents a latitude and longitude pair, giving a position on earth in spherical coordinates.
+    /// </summary>
     /// <remarks>
     /// Values of latitude and longitude are given in degrees.
     /// <para />
     /// This type is immutable.
     /// </remarks>
-    public sealed class GeoLocation
+    /// <param name="latitude">the latitude, in degrees</param>
+    /// <param name="longitude">the longitude, in degrees</param>
+    public readonly struct GeoLocation(double latitude, double longitude) : IEquatable<GeoLocation>
     {
-        /// <summary>
-        /// Initialises an instance of <see cref="GeoLocation"/>.
-        /// </summary>
-        /// <param name="latitude">the latitude, in degrees</param>
-        /// <param name="longitude">the longitude, in degrees</param>
-        public GeoLocation(double latitude, double longitude)
-        {
-            Latitude = latitude;
-            Longitude = longitude;
-        }
-
         /// <value>the latitudinal angle of this location, in degrees.</value>
-        public double Latitude { get; }
+        public double Latitude { get; } = latitude;
 
         /// <value>the longitudinal angle of this location, in degrees.</value>
-        public double Longitude { get; }
+        public double Longitude { get; } = longitude;
 
         /// <value>true, if both latitude and longitude are equal to zero</value>
         public bool IsZero => Latitude == 0 && Longitude == 0;
@@ -40,7 +32,6 @@ namespace MetadataExtractor
         /// of format:
         /// <c>-1° 23' 4.56"</c>
         /// </summary>
-        [Pure]
         public static string DecimalToDegreesMinutesSecondsString(double value)
         {
             var dms = DecimalToDegreesMinutesSeconds(value);
@@ -51,13 +42,12 @@ namespace MetadataExtractor
         /// Converts a decimal degree angle into its corresponding DMS (degrees-minutes-seconds) component values, as
         /// a double array.
         /// </summary>
-        [Pure]
         public static double[] DecimalToDegreesMinutesSeconds(double value)
         {
             var d = (int)value;
             var m = Math.Abs((value % 1) * 60);
             var s = (m % 1) * 60;
-            return new[] { d, (int)m, s };
+            return [d, (int)m, s];
         }
 
         /// <summary>
@@ -65,7 +55,6 @@ namespace MetadataExtractor
         /// <see cref="GpsDirectory"/>, into a single value in degrees,
         /// as a double.
         /// </summary>
-        [Pure]
         public static double? DegreesMinutesSecondsToDecimal(Rational degs, Rational mins, Rational secs, bool isNegative)
         {
             var value = Math.Abs(degs.ToDouble()) + mins.ToDouble() / 60.0d + secs.ToDouble() / 3600.0d;
@@ -80,19 +69,30 @@ namespace MetadataExtractor
 
         #region Equality and Hashing
 
-        private bool Equals(GeoLocation other) => Latitude.Equals(other.Latitude) &&
-                                                  Longitude.Equals(other.Longitude);
+        public bool Equals(GeoLocation other)
+        {
+            return Latitude.Equals(other.Latitude) && Longitude.Equals(other.Longitude);
+        }
 
         public override bool Equals(object? obj)
         {
-            if (obj is null)
-                return false;
-            if (ReferenceEquals(this, obj))
-                return true;
             return obj is GeoLocation location && Equals(location);
         }
 
-        public override int GetHashCode() => unchecked((Latitude.GetHashCode() * 397) ^ Longitude.GetHashCode());
+        public override int GetHashCode()
+        {
+#if NET8_0_OR_GREATER
+            HashCode hash = new();
+            hash.Add(Latitude);
+            hash.Add(Longitude);
+            return hash.ToHashCode();
+#else
+            return unchecked((Latitude.GetHashCode() * 397) ^ Longitude.GetHashCode());
+#endif
+        }
+
+        public static bool operator ==(GeoLocation left, GeoLocation right) => left.Equals(right);
+        public static bool operator !=(GeoLocation left, GeoLocation right) => !(left == right);
 
         #endregion
 
@@ -108,7 +108,6 @@ namespace MetadataExtractor
         /// a string representation of this location, of format:
         /// <c>-1° 23' 4.56", 54° 32' 1.92"</c>
         /// </returns>
-        [Pure]
         public string ToDmsString() => DecimalToDegreesMinutesSecondsString(Latitude) + ", " + DecimalToDegreesMinutesSecondsString(Longitude);
 
         #endregion

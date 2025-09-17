@@ -3,12 +3,6 @@
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.FileSystem;
 
-#if NET35
-using DirectoryList = System.Collections.Generic.IList<MetadataExtractor.Directory>;
-#else
-using DirectoryList = System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory>;
-#endif
-
 namespace MetadataExtractor.Formats.Tiff
 {
     /// <summary>Obtains all available metadata from TIFF formatted files.</summary>
@@ -22,13 +16,13 @@ namespace MetadataExtractor.Formats.Tiff
     {
         /// <exception cref="IOException"/>
         /// <exception cref="TiffProcessingException"/>
-        public static DirectoryList ReadMetadata(string filePath)
+        public static IReadOnlyList<Directory> ReadMetadata(string filePath)
         {
             var directories = new List<Directory>();
 
             using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.RandomAccess))
             {
-                var handler = new ExifTiffHandler(directories);
+                var handler = new ExifTiffHandler(directories, exifStartOffset: 0);
                 TiffReader.ProcessTiff(new IndexedSeekingReader(stream), handler);
             }
 
@@ -39,15 +33,18 @@ namespace MetadataExtractor.Formats.Tiff
 
         /// <exception cref="IOException"/>
         /// <exception cref="TiffProcessingException"/>
-        public static DirectoryList ReadMetadata(Stream stream)
+        public static IReadOnlyList<Directory> ReadMetadata(Stream stream)
         {
+            var directories = new List<Directory>();
+
+            var handler = new ExifTiffHandler(directories, exifStartOffset: 0);
+
             // TIFF processing requires random access, as directories can be scattered throughout the byte sequence.
             // Stream does not support seeking backwards, so we wrap it with IndexedCapturingReader, which
             // buffers data from the stream as we seek forward.
-            var directories = new List<Directory>();
+            using var reader = new IndexedCapturingReader(stream);
 
-            var handler = new ExifTiffHandler(directories);
-            TiffReader.ProcessTiff(new IndexedCapturingReader(stream), handler);
+            TiffReader.ProcessTiff(reader, handler);
 
             return directories;
         }

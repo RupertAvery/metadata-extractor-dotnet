@@ -7,7 +7,6 @@ namespace MetadataExtractor.Formats.Iptc
     /// <summary>Describes tags used by the International Press Telecommunications Council (IPTC) metadata format.</summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
     /// <author>Akihiko Kusanagi https://github.com/nagix</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class IptcDirectory : Directory
     {
         public const int TagEnvelopeRecordVersion = 0x0100;
@@ -90,7 +89,7 @@ namespace MetadataExtractor.Formats.Iptc
 
         private static readonly Dictionary<int, string> _tagNameMap = new()
         {
-            { TagEnvelopeRecordVersion, "Enveloped Record Version" },
+            { TagEnvelopeRecordVersion, "Envelope Record Version" },
             { TagDestination, "Destination" },
             { TagFileFormat, "File Format" },
             { TagFileVersion, "File Version" },
@@ -233,7 +232,7 @@ namespace MetadataExtractor.Formats.Iptc
             return GetDate(TagDigitalDateCreated, TagDigitalTimeCreated);
         }
 
-        private static readonly string[] _formats = { "yyyyMMddHHmmsszzzz", "yyyyMMddHHmmsszzz", "yyyyMMddHHmmss" };
+        private static readonly string[] _formats = ["yyyyMMddHHmmsszzzz", "yyyyMMddHHmmsszzz", "yyyyMMddHHmmss"];
 
         private DateTimeOffset? GetDate(int dateTagType, int timeTagType)
         {

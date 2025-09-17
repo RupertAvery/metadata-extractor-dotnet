@@ -3,7 +3,6 @@
 namespace MetadataExtractor.Formats.Wav
 {
     /// <author>Dmitry Shechtman</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class WavFormatDirectory : Directory
     {
         public const int TagFormat = 1;
@@ -17,7 +16,7 @@ namespace MetadataExtractor.Formats.Wav
         public const int TagSubformat = 9;
 
         private readonly string[] _tagNames =
-        {
+        [
             "Format",
             "Channels",
             "Sampling Rate",
@@ -27,7 +26,7 @@ namespace MetadataExtractor.Formats.Wav
             "Valid Bits Per Sample",
             "Speaker Position Mask",
             "Subformat"
-        };
+        ];
 
         public WavFormatDirectory() : base(null)
         {
@@ -41,7 +40,7 @@ namespace MetadataExtractor.Formats.Wav
             tagName = tagType > 0 && tagType <= _tagNames.Length
                 ? _tagNames[tagType - 1]
                 : null;
-            return tagName != null;
+            return tagName is not null;
         }
     }
 }

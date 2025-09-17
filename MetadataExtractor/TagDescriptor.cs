@@ -1,7 +1,6 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
 using System.Collections;
-using JetBrains.Annotations;
 
 namespace MetadataExtractor
 {
@@ -59,8 +58,7 @@ namespace MetadataExtractor
         /// </remarks>
         /// <param name="components">the four version values</param>
         /// <param name="majorDigits">the number of components to be</param>
-        /// <returns>the version as a string of form "2.10" or null if the argument cannot be converted</returns>
-        [Pure]
+        /// <returns>the version as a string of form "2.10" or <see langword="null"/> if the argument cannot be converted</returns>
         public static string? ConvertBytesToVersionString(int[]? components, int majorDigits)
         {
             if (components is null)
@@ -86,20 +84,17 @@ namespace MetadataExtractor
             return version.ToString();
         }
 
-        [Pure]
         protected string? GetVersionBytesDescription(int tagType, int majorDigits)
         {
             var values = Directory.GetInt32Array(tagType);
             return values is null ? null : ConvertBytesToVersionString(values, majorDigits);
         }
 
-        [Pure]
         protected string? GetIndexedDescription(int tagType, params string?[] descriptions)
         {
             return GetIndexedDescription(tagType, 0, descriptions);
         }
 
-        [Pure]
         protected string? GetIndexedDescription(int tagType, int baseIndex, params string?[] descriptions)
         {
             if (!Directory.TryGetUInt32(tagType, out uint index))
@@ -110,14 +105,13 @@ namespace MetadataExtractor
             if (arrayIndex >= 0 && arrayIndex < descriptions.Length)
             {
                 var description = descriptions[arrayIndex];
-                if (description != null)
+                if (description is not null)
                     return description;
             }
 
             return "Unknown (" + index + ")";
         }
 
-        [Pure]
         protected string? GetBooleanDescription(int tagType, string trueValue, string falseValue)
         {
             if (!Directory.TryGetBoolean(tagType, out var value))
@@ -128,7 +122,6 @@ namespace MetadataExtractor
                 : falseValue;
         }
 
-        [Pure]
         protected string? GetByteLengthDescription(int tagType)
         {
             var bytes = Directory.GetByteArray(tagType);
@@ -137,7 +130,6 @@ namespace MetadataExtractor
             return $"({bytes.Length} byte{(bytes.Length == 1 ? string.Empty : "s")})";
         }
 
-        [Pure]
         protected string? GetSimpleRational(int tagType)
         {
             if (!Directory.TryGetRational(tagType, out Rational value))
@@ -145,7 +137,6 @@ namespace MetadataExtractor
             return value.ToSimpleString();
         }
 
-        [Pure]
         protected string? GetDecimalRational(int tagType, int decimalPlaces)
         {
             if (!Directory.TryGetRational(tagType, out Rational value))
@@ -153,7 +144,6 @@ namespace MetadataExtractor
             return string.Format("{0:F" + decimalPlaces + "}", value.ToDouble());
         }
 
-        [Pure]
         protected string? GetFormattedInt(int tagType, string format)
         {
             if (!Directory.TryGetInt32(tagType, out int value))
@@ -161,7 +151,6 @@ namespace MetadataExtractor
             return string.Format(format, value);
         }
 
-        [Pure]
         protected string? GetFormattedString(int tagType, string format)
         {
             var value = Directory.GetString(tagType);
@@ -170,7 +159,6 @@ namespace MetadataExtractor
             return string.Format(format, value);
         }
 
-        [Pure]
         protected string? GetEpochTimeDescription(int tagType)
         {
             // TODO have observed a byte[8] here which is likely some kind of date (ticks as long?)
@@ -180,7 +168,6 @@ namespace MetadataExtractor
         }
 
         /// <remarks>LSB first. Labels may be null, a String, or a String[2] with (low label,high label) values.</remarks>
-        [Pure]
         protected string? GetBitFlagDescription(int tagType, params object?[] labels)
         {
             if (!Directory.TryGetInt32(tagType, out int value))
@@ -190,7 +177,7 @@ namespace MetadataExtractor
             while (labels.Length > bitIndex)
             {
                 var labelObj = labels[bitIndex];
-                if (labelObj != null)
+                if (labelObj is not null)
                 {
                     var isBitSet = (value & 1) == 1;
                     if (labelObj is string[] { Length: 2 } labelPair)
@@ -205,14 +192,9 @@ namespace MetadataExtractor
                 value >>= 1;
                 bitIndex++;
             }
-#if NET35
-            return string.Join(", ", parts.ToArray());
-#else
             return string.Join(", ", parts);
-#endif
         }
 
-        [Pure]
         protected string? GetStringFrom7BitBytes(int tagType)
         {
             var bytes = Directory.GetByteArray(tagType);
@@ -231,7 +213,6 @@ namespace MetadataExtractor
             return Encoding.UTF8.GetString(bytes, 0, length);
         }
 
-        [Pure]
         protected string? GetStringFromUtf8Bytes(int tag)
         {
             var values = Directory.GetByteArray(tag);
@@ -240,8 +221,7 @@ namespace MetadataExtractor
 
             try
             {
-                return Encoding.UTF8
-                    .GetString(values, 0, values.Length)
+                return Encoding.UTF8.GetString(values)
                     .Trim('\0', ' ', '\r', '\n', '\t');
             }
             catch
@@ -250,7 +230,6 @@ namespace MetadataExtractor
             }
         }
 
-        [Pure]
         protected string? GetRationalOrDoubleString(int tagType)
         {
             if (Directory.TryGetRational(tagType, out Rational rational))
@@ -262,13 +241,10 @@ namespace MetadataExtractor
             return null;
         }
 
-        [Pure]
         protected static string GetFStopDescription(double fStop) => $"f/{Math.Round(fStop, 1, MidpointRounding.AwayFromZero):0.0}";
 
-        [Pure]
         protected static string GetFocalLengthDescription(double mm) => $"{mm:0.#} mm";
 
-        [Pure]
         protected string? GetLensSpecificationDescription(int tagId)
         {
             var values = Directory.GetRationalArray(tagId);
@@ -291,17 +267,9 @@ namespace MetadataExtractor
                     sb.Append(GetFStopDescription(values[2].ToDouble()));
                 else
                     sb.Append("f/")
-#if !NETSTANDARD1_3
                       .Append(Math.Round(values[2].ToDouble(), 1, MidpointRounding.AwayFromZero).ToString("0.0"))
-#else
-                      .Append(Math.Round(values[2].ToDouble(), 1).ToString("0.0"))
-#endif
                       .Append('-')
-#if !NETSTANDARD1_3
                       .Append(Math.Round(values[3].ToDouble(), 1, MidpointRounding.AwayFromZero).ToString("0.0"));
-#else
-                      .Append(Math.Round(values[3].ToDouble(), 1).ToString("0.0"));
-#endif
             }
 
             return sb.ToString();
@@ -321,15 +289,6 @@ namespace MetadataExtractor
 
         protected string? GetShutterSpeedDescription(int tagId)
         {
-            // I believe this method to now be stable, but am leaving some alternative snippets of
-            // code in here, to assist anyone who's looking into this (given that I don't have a public CVS).
-            //        float apexValue = _directory.getFloat(ExifSubIFDDirectory.TAG_SHUTTER_SPEED);
-            //        int apexPower = (int)Math.pow(2.0, apexValue);
-            //        return "1/" + apexPower + " sec";
-            // TODO test this method
-            // thanks to Mark Edwards for spotting and patching a bug in the calculation of this
-            // description (spotted bug using a Canon EOS 300D)
-            // thanks also to Gli Blr for spotting this bug
             if (!Directory.TryGetSingle(tagId, out float apexValue))
                 return null;
 
@@ -342,7 +301,7 @@ namespace MetadataExtractor
             }
             else
             {
-                var apexPower = (int)Math.Exp(apexValue * Math.Log(2));
+                var apexPower = (int)Math.Round(Math.Exp(apexValue * Math.Log(2)));
                 return "1/" + apexPower + " sec";
             }
         }

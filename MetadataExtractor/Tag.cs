@@ -22,9 +22,6 @@ namespace MetadataExtractor
         /// <value>the tag type as an int</value>
         public int Type { get; }
 
-        [Obsolete("Use Type instead.")]
-        public int TagType => Type;
-
         /// <summary>
         /// Get a description of the tag's value, considering enumerated values
         /// and units.
@@ -34,21 +31,15 @@ namespace MetadataExtractor
 
         /// <summary>Get whether this tag has a name.</summary>
         /// <remarks>
-        /// If <c>true</c>, it may be accessed via <see cref="Name"/>.
-        /// If <c>false</c>, <see cref="Name"/> will return a string resembling <c>"Unknown tag (0x1234)"</c>.
+        /// If <see langword="true"/>, it may be accessed via <see cref="Name"/>.
+        /// If <see langword="false"/>, <see cref="Name"/> will return a string resembling <c>"Unknown tag (0x1234)"</c>.
         /// </remarks>
         public bool HasName => _directory.HasTagName(Type);
-
-        [Obsolete("Use HasName instead.")]
-        public bool HasTagName => HasName;
 
         /// <summary>
         /// Get the name of the tag, such as <c>Aperture</c>, or <c>InteropVersion</c>.
         /// </summary>
         public string Name => _directory.GetTagName(Type);
-
-        [Obsolete("Use Name instead")]
-        public string TagName => Name;
 
         /// <summary>
         /// Get the name of the <see cref="Directory"/> in which the tag exists, such as <c>Exif</c>, <c>GPS</c> or <c>Interoperability</c>.

@@ -19,9 +19,13 @@ namespace MetadataExtractor.Formats.Exif
     /// <author>Drew Noakes https://drewnoakes.com</author>
     public class ExifTiffHandler : DirectoryTiffHandler
     {
-        public ExifTiffHandler(List<Directory> directories)
+        private readonly int _exifStartOffset;
+
+        public ExifTiffHandler(List<Directory> directories, int exifStartOffset)
             : base(directories)
-        { }
+        {
+            _exifStartOffset = exifStartOffset;
+        }
 
         /// <exception cref="TiffProcessingException"/>
         public override TiffStandard ProcessTiffMarker(ushort marker)
@@ -123,11 +127,11 @@ namespace MetadataExtractor.Formats.Exif
 
         public override bool HasFollowerIfd()
         {
-            // If the next Ifd is IFD1, it's a thumbnail for JPG and some TIFF-based images
+            // If the next IFD is IFD1, it's a thumbnail for JPG and some TIFF-based images
             // NOTE: this is not true for some other image types, but those are not implemented yet
             if (CurrentDirectory is ExifIfd0Directory)
             {
-                PushDirectory(new ExifThumbnailDirectory());
+                PushDirectory(new ExifThumbnailDirectory(_exifStartOffset));
                 return true;
             }
             else
@@ -206,6 +210,16 @@ namespace MetadataExtractor.Formats.Exif
                 return true;
             }
 
+            // Custom processing for Apple RunTime tag
+            if (tagId == AppleMakernoteDirectory.TagRunTime && CurrentDirectory is AppleMakernoteDirectory)
+            {
+                var bytes = context.Reader.GetBytes(valueOffset, byteCount);
+                var directory = AppleRunTimeMakernoteDirectory.Parse(bytes);
+                directory.Parent = CurrentDirectory;
+                Directories.Add(directory);
+                return true;
+            }
+
             if (HandlePrintIM(CurrentDirectory!, tagId))
             {
                 var printIMDirectory = new PrintIMDirectory { Parent = CurrentDirectory };
@@ -254,10 +268,9 @@ namespace MetadataExtractor.Formats.Exif
                         return true;
                 }
             }
-
-            if (CurrentDirectory is PanasonicRawIfd0Directory)
+            else if (CurrentDirectory is PanasonicRawIfd0Directory)
             {
-                // these contain binary data with specific offsets, and can't be processed as regular ifd's.
+                // these contain binary data with specific offsets, and can't be processed as regular IFD's.
                 // The binary data is broken into 'fake' tags and there is a pattern.
                 switch (tagId)
                 {
@@ -276,6 +289,22 @@ namespace MetadataExtractor.Formats.Exif
                         Directories.Add(dirDistort);
                         ProcessBinary(dirDistort, valueOffset, context.Reader, byteCount, isSigned: true, arrayLength: 1);
                         return true;
+                }
+
+                // Panasonic RAW sometimes contains an embedded version of the data as a JPG file.
+                if (tagId == PanasonicRawIfd0Directory.TagJpgFromRaw)
+                {
+                    // Extract information from embedded image since it is metadata-rich
+                    var bytes = context.Reader.GetBytes(valueOffset, byteCount);
+                    var stream = new MemoryStream(bytes);
+
+                    foreach (var directory in JpegMetadataReader.ReadMetadata(stream))
+                    {
+                        directory.Parent = CurrentDirectory;
+                        Directories.Add(directory);
+                    }
+
+                    return true;
                 }
 
                 static void ProcessBinary(Directory directory, int tagValueOffset, IndexedReader reader, int byteCount, bool isSigned, int arrayLength)
@@ -322,20 +351,28 @@ namespace MetadataExtractor.Formats.Exif
                 }
             }
 
-            // Panasonic RAW sometimes contains an embedded version of the data as a JPG file.
-            if (tagId == PanasonicRawIfd0Directory.TagJpgFromRaw && CurrentDirectory is PanasonicRawIfd0Directory)
+            if (tagId is NikonType2MakernoteDirectory.TagPictureControl or NikonType2MakernoteDirectory.TagPictureControl2 && CurrentDirectory is NikonType2MakernoteDirectory)
             {
-                // Extract information from embedded image since it is metadata-rich
-                var bytes = context.Reader.GetBytes(valueOffset, byteCount);
-                var stream = new MemoryStream(bytes);
-
-                foreach (var directory in JpegMetadataReader.ReadMetadata(stream))
+                if (byteCount == 58)
                 {
+                    var bytes = context.Reader.GetBytes(valueOffset, byteCount);
+                    var directory = NikonPictureControl1Directory.FromBytes(bytes);
                     directory.Parent = CurrentDirectory;
                     Directories.Add(directory);
+                    return true;
                 }
-
-                return true;
+                else if (byteCount == 68)
+                {
+                    var bytes = context.Reader.GetBytes(valueOffset, byteCount);
+                    var directory = NikonPictureControl2Directory.FromBytes(bytes);
+                    directory.Parent = CurrentDirectory;
+                    Directories.Add(directory);
+                    return true;
+                }
+                else if (byteCount == 74)
+                {
+                    // TODO NikonPictureControl3Directory
+                }
             }
 
             return false;
@@ -348,7 +385,7 @@ namespace MetadataExtractor.Formats.Exif
                 if (directory.GetObject(ExifDirectoryBase.TagGeoTiffGeoKeys) is ushort[] geoKeys)
                 {
                     // GetTIFF stores data in its own format within TIFF. It is TIFF-like, but different.
-                    // It can reference data frm tags that have not been visited yet, so we must unpack it
+                    // It can reference data from tags that have not been visited yet, so we must unpack it
                     // once the directory is complete.
                     ProcessGeoTiff(geoKeys, directory);
                 }
@@ -357,6 +394,9 @@ namespace MetadataExtractor.Formats.Exif
             base.EndingIfd(context);
         }
 
+#if NET7_0_OR_GREATER
+        [UnconditionalSuppressMessage("Aot", "IL3050:RequiresDynamicCode", Justification = "Array.CreateInstance is only called with known element types")]
+#endif
         private void ProcessGeoTiff(ushort[] geoKeys, ExifIfd0Directory sourceDirectory)
         {
             if (geoKeys.Length < 4)
@@ -409,9 +449,10 @@ namespace MetadataExtractor.Formats.Exif
                     }
                     else if (sourceValue is Array sourceArray)
                     {
-                        if (valueOffset + valueCount < sourceArray.Length)
+                        if (valueOffset + valueCount <= sourceArray.Length)
                         {
-                            var array = Array.CreateInstance(sourceArray.GetType().GetElementType(), valueCount);
+                            Type? elementType = sourceArray.GetType().GetElementType();
+                            var array = Array.CreateInstance(elementType!, valueCount);
                             Array.Copy(sourceArray, valueOffset, array, 0, valueCount);
                             geoTiffDirectory.Set(keyId, array);
                         }
@@ -448,7 +489,7 @@ namespace MetadataExtractor.Formats.Exif
                 return true;
             }
 
-            byteCount = default(int);
+            byteCount = default;
             return false;
         }
 
@@ -459,46 +500,47 @@ namespace MetadataExtractor.Formats.Exif
 
             var cameraMake = Directories.OfType<ExifIfd0Directory>().FirstOrDefault()?.GetString(ExifDirectoryBase.TagMake);
 
-#pragma warning disable format
-            var firstTwoChars    = context.Reader.GetString(makernoteOffset, 2, Encoding.UTF8);
-            var firstThreeChars  = context.Reader.GetString(makernoteOffset, 3, Encoding.UTF8);
-            var firstFourChars   = context.Reader.GetString(makernoteOffset, 4, Encoding.UTF8);
-            var firstFiveChars   = context.Reader.GetString(makernoteOffset, 5, Encoding.UTF8);
-            var firstSixChars    = context.Reader.GetString(makernoteOffset, 6, Encoding.UTF8);
-            var firstSevenChars  = context.Reader.GetString(makernoteOffset, 7, Encoding.UTF8);
-            var firstEightChars  = context.Reader.GetString(makernoteOffset, 8, Encoding.UTF8);
-            var firstNineChars   = context.Reader.GetString(makernoteOffset, 9, Encoding.UTF8);
-            var firstTenChars    = context.Reader.GetString(makernoteOffset, 10, Encoding.UTF8);
-            var firstTwelveChars = context.Reader.GetString(makernoteOffset, 12, Encoding.UTF8);
-#pragma warning restore format
+            int headerSize = (int)Math.Min(14, context.Reader.Length - makernoteOffset);
+            Span<byte> headerBytes = stackalloc byte[headerSize];
+            context.Reader.GetBytes(makernoteOffset, headerBytes);
 
-            if (string.Equals("OLYMP\0", firstSixChars, StringComparison.Ordinal) ||
-                string.Equals("EPSON", firstFiveChars, StringComparison.Ordinal) ||
-                string.Equals("AGFA", firstFourChars, StringComparison.Ordinal))
+            string headerString = Encoding.ASCII.GetString(headerBytes);
+
+            if (headerBytes.StartsWith("OLYMP\0"u8) ||
+                headerBytes.StartsWith("EPSON"u8) ||
+                headerBytes.StartsWith("AGFA"u8))
             {
                 // Olympus Makernote
                 // Epson and Agfa use Olympus makernote standard: http://www.ozhiker.com/electronics/pjmt/jpeg_info/
                 PushDirectory(new OlympusMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset + 8);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset + 8);
             }
-            else if (string.Equals("OLYMPUS\0II", firstTenChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("OLYMPUS\0II"u8))
             {
                 // Olympus Makernote (alternate)
                 // Note that data is relative to the beginning of the makernote
                 // http://exiv2.org/makernote.html
                 PushDirectory(new OlympusMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), 12);
+                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), ifdOffset: 12);
             }
-            else if (cameraMake != null && cameraMake.StartsWith("MINOLTA", StringComparison.OrdinalIgnoreCase))
+            else if (headerBytes.StartsWith("OM SYSTEM\0\0\0II"u8))
+            {
+                // Olympus Makernote (OM SYSTEM)
+                // Note that data is relative to the beginning of the makernote
+                // http://exiv2.org/makernote.html
+                PushDirectory(new OlympusMakernoteDirectory());
+                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), ifdOffset: 16);
+            }
+            else if (cameraMake is not null && cameraMake.StartsWith("MINOLTA", StringComparison.OrdinalIgnoreCase))
             {
                 // Cases seen with the model starting with MINOLTA in capitals seem to have a valid Olympus makernote
                 // area that commences immediately.
                 PushDirectory(new OlympusMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
             }
-            else if (cameraMake != null && cameraMake.TrimStart().StartsWith("NIKON", StringComparison.OrdinalIgnoreCase))
+            else if (cameraMake is not null && cameraMake.AsSpan().TrimStart().StartsWith("NIKON".AsSpan(), StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals("Nikon", firstFiveChars, StringComparison.Ordinal))
+                if (headerBytes.StartsWith("Nikon"u8))
                 {
                     switch (context.Reader.GetByte(makernoteOffset + 6))
                     {
@@ -513,13 +555,13 @@ namespace MetadataExtractor.Formats.Exif
                              * :0010: 00 08 00 1E 00 01 00 07-00 00 00 04 30 32 30 30 ............0200
                              */
                             PushDirectory(new NikonType1MakernoteDirectory());
-                            TiffReader.ProcessIfd(this, context, makernoteOffset + 8);
+                            TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset + 8);
                             break;
                         }
                         case 2:
                         {
                             PushDirectory(new NikonType2MakernoteDirectory());
-                            TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset + 10), 8);
+                            TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset + 10), ifdOffset: 8);
                             break;
                         }
                         default:
@@ -533,62 +575,61 @@ namespace MetadataExtractor.Formats.Exif
                 {
                     // The IFD begins with the first Makernote byte (no ASCII name).  This occurs with CoolPix 775, E990 and D1 models.
                     PushDirectory(new NikonType2MakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context, makernoteOffset);
+                    TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
                 }
             }
-            else if (string.Equals("SONY CAM", firstEightChars, StringComparison.Ordinal) ||
-                     string.Equals("SONY DSC", firstEightChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("SONY CAM"u8) ||
+                     headerBytes.StartsWith("SONY DSC"u8))
             {
                 PushDirectory(new SonyType1MakernoteDirectory());
                 TiffReader.ProcessIfd(this, context, makernoteOffset + 12);
             }
             // Do this check LAST after most other Sony checks
-            else if (cameraMake != null && cameraMake.StartsWith("SONY", StringComparison.Ordinal) &&
-                (context.Reader.GetByte(makernoteOffset) != 0x01 || context.Reader.GetByte(makernoteOffset + 1) != 0x00))
+            else if (cameraMake is not null && cameraMake.StartsWith("SONY", StringComparison.Ordinal) &&
+                (headerBytes[0] != 0x01 || headerBytes[1] != 0x00))
             {
                 // The IFD begins with the first Makernote byte (no ASCII name). Used in SR2 and ARW images
                 PushDirectory(new SonyType1MakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
             }
-            else if (string.Equals("SEMC MS\u0000\u0000\u0000\u0000\u0000", firstTwelveChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("SEMC MS\0\0\0\0\0"u8))
             {
                 // Force Motorola byte order for this directory
                 // skip 12 byte header + 2 for "MM" + 6
                 PushDirectory(new SonyType6MakernoteDirectory());
-                TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: true), makernoteOffset + 20);
+                TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: true), ifdOffset: makernoteOffset + 20);
             }
-            else if (string.Equals("SIGMA\u0000\u0000\u0000", firstEightChars, StringComparison.Ordinal) ||
-                     string.Equals("FOVEON\u0000\u0000", firstEightChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("SIGMA\0\0\0"u8) ||
+                     headerBytes.StartsWith("FOVEON\0\0"u8))
             {
                 PushDirectory(new SigmaMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset + 10);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset + 10);
             }
-            else if (string.Equals("KDK", firstThreeChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("KDK"u8))
             {
                 var directory = new KodakMakernoteDirectory();
                 Directories.Add(directory);
-                ProcessKodakMakernote(directory, makernoteOffset, context.Reader.WithByteOrder(isMotorolaByteOrder: firstSevenChars == "KDK INFO"));
+                ProcessKodakMakernote(directory, makernoteOffset, context.Reader.WithByteOrder(isMotorolaByteOrder: headerBytes.StartsWith("KDK INFO"u8)));
             }
-            else if ("CANON".Equals(cameraMake, StringComparison.OrdinalIgnoreCase))
+            else if (cameraMake is not null && cameraMake.Equals("CANON", StringComparison.OrdinalIgnoreCase)) // Observed "Canon"
             {
                 PushDirectory(new CanonMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
             }
-            else if (cameraMake != null && cameraMake.StartsWith("CASIO", StringComparison.OrdinalIgnoreCase))
+            else if (cameraMake is not null && cameraMake.StartsWith("CASIO", StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals("QVC\u0000\u0000\u0000", firstSixChars, StringComparison.Ordinal))
+                if (headerBytes.StartsWith("QVC\0\0\0"u8))
                 {
                     PushDirectory(new CasioType2MakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context, makernoteOffset + 6);
+                    TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset + 6);
                 }
                 else
                 {
                     PushDirectory(new CasioType1MakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context, makernoteOffset);
+                    TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
                 }
             }
-            else if (string.Equals("FUJIFILM", firstEightChars, StringComparison.Ordinal) ||
-                     string.Equals("FUJIFILM", cameraMake, StringComparison.OrdinalIgnoreCase))
+            else if (headerBytes.StartsWith("FUJIFILM"u8) || string.Equals("FUJIFILM", cameraMake, StringComparison.OrdinalIgnoreCase))
             {
                 // Note that this also applies to certain Leica cameras, such as the Digilux-4.3.
                 // The 4 bytes after "FUJIFILM" in the makernote point to the start of the makernote
@@ -598,13 +639,13 @@ namespace MetadataExtractor.Formats.Exif
                 PushDirectory(new FujifilmMakernoteDirectory());
                 TiffReader.ProcessIfd(this, makernoteContext, ifdStart);
             }
-            else if (string.Equals("KYOCERA", firstSevenChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("KYOCERA"u8))
             {
                 // http://www.ozhiker.com/electronics/pjmt/jpeg_info/kyocera_mn.html
                 PushDirectory(new KyoceraMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset + 22);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset + 22);
             }
-            else if (string.Equals("LEICA", firstFiveChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("LEICA"u8))
             {
                 // used by the X1/X2/X VARIO/T
                 // (X1 starts with "LEICA\0\x01\0", Make is "LEICA CAMERA AG")
@@ -613,40 +654,40 @@ namespace MetadataExtractor.Formats.Exif
                 // (T (Typ 701) starts with "LEICA\0\0x6", Make is "LEICA CAMERA AG")
                 // (X (Typ 113) starts with "LEICA\0\0x7", Make is "LEICA CAMERA AG")
 
-                if (string.Equals("LEICA\0\x1\0", firstEightChars, StringComparison.Ordinal) ||
-                    string.Equals("LEICA\0\x4\0", firstEightChars, StringComparison.Ordinal) ||
-                    string.Equals("LEICA\0\x5\0", firstEightChars, StringComparison.Ordinal) ||
-                    string.Equals("LEICA\0\x6\0", firstEightChars, StringComparison.Ordinal) ||
-                    string.Equals("LEICA\0\x7\0", firstEightChars, StringComparison.Ordinal))
+                if (headerBytes.StartsWith("LEICA\0\x1\0"u8) ||
+                    headerBytes.StartsWith("LEICA\0\x4\0"u8) ||
+                    headerBytes.StartsWith("LEICA\0\x5\0"u8) ||
+                    headerBytes.StartsWith("LEICA\0\x6\0"u8) ||
+                    headerBytes.StartsWith("LEICA\0\x7\0"u8))
                 {
                     PushDirectory(new LeicaType5MakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), 8);
+                    TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), ifdOffset: 8);
                 }
                 else if (string.Equals("Leica Camera AG", cameraMake, StringComparison.Ordinal))
                 {
                     PushDirectory(new LeicaMakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: false), makernoteOffset + 8);
+                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: false), ifdOffset: makernoteOffset + 8);
                 }
                 else if (string.Equals("LEICA", cameraMake, StringComparison.Ordinal))
                 {
                     // Some Leica cameras use Panasonic makernote tags
                     PushDirectory(new PanasonicMakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: false), makernoteOffset + 8);
+                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: false), ifdOffset: makernoteOffset + 8);
                 }
                 else
                 {
                     return false;
                 }
             }
-            else if (string.Equals("Panasonic\u0000\u0000\u0000", firstTwelveChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("Panasonic\0\0\0"u8))
             {
                 // NON-Standard TIFF IFD Data using Panasonic Tags. There is no Next-IFD pointer after the IFD
                 // Offsets are relative to the start of the TIFF header at the beginning of the EXIF segment
                 // more information here: http://www.ozhiker.com/electronics/pjmt/jpeg_info/panasonic_mn.html
                 PushDirectory(new PanasonicMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset + 12);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset + 12);
             }
-            else if (string.Equals("AOC\u0000", firstFourChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("AOC\0"u8))
             {
                 // NON-Standard TIFF IFD Data using Casio Type 2 Tags
                 // IFD has no Next-IFD pointer at end of IFD, and
@@ -654,9 +695,9 @@ namespace MetadataExtractor.Formats.Exif
                 // Observed for:
                 // - Pentax ist D
                 PushDirectory(new CasioType2MakernoteDirectory());
-                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), 6);
+                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), ifdOffset: 6);
             }
-            else if (cameraMake != null && (cameraMake.StartsWith("PENTAX", StringComparison.OrdinalIgnoreCase) || cameraMake.StartsWith("ASAHI", StringComparison.OrdinalIgnoreCase)))
+            else if (cameraMake is not null && (cameraMake.StartsWith("PENTAX", StringComparison.OrdinalIgnoreCase) || cameraMake.StartsWith("ASAHI", StringComparison.OrdinalIgnoreCase)))
             {
                 // NON-Standard TIFF IFD Data using Pentax Tags
                 // IFD has no Next-IFD pointer at end of IFD, and
@@ -665,10 +706,10 @@ namespace MetadataExtractor.Formats.Exif
                 // - PENTAX Optio 330
                 // - PENTAX Optio 430
                 PushDirectory(new PentaxMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), 0);
+                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), ifdOffset: 0);
             }
             /*
-            else if ("KC" == firstTwoChars || "MINOL" == firstFiveChars || "MLY" == firstThreeChars || "+M+M+M+M" == firstEightChars)
+            else if (headerBytes.StartsWith("KC"u8) || headerBytes.StartsWith("MINOL"u8) || headerBytes.StartsWith("MLY"u8) || headerBytes.StartsWith("+M+M+M+M"u8))
             {
                 // This Konica data is not understood.  Header identified in accordance with information at this site:
                 // http://www.ozhiker.com/electronics/pjmt/jpeg_info/minolta_mn.html
@@ -676,15 +717,15 @@ namespace MetadataExtractor.Formats.Exif
                 exifDirectory.addError("Unsupported Konica/Minolta data ignored.");
             }
             */
-            else if (string.Equals("SANYO\x0\x1\x0", firstEightChars, StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("SANYO\x0\x1\x0"u8))
             {
                 PushDirectory(new SanyoMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), 8);
+                TiffReader.ProcessIfd(this, context.WithShiftedBaseOffset(makernoteOffset), ifdOffset: 8);
             }
-            else if (cameraMake != null && cameraMake.StartsWith("RICOH", StringComparison.OrdinalIgnoreCase))
+            else if (cameraMake is not null && cameraMake.StartsWith("RICOH", StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(firstTwoChars, "Rv", StringComparison.Ordinal) ||
-                    string.Equals(firstThreeChars, "Rev", StringComparison.Ordinal))
+                if (headerBytes.StartsWith("Rv"u8) ||
+                    headerBytes.StartsWith("Rev"u8))
                 {
                     // This is a textual format, where the makernote bytes look like:
                     //   Rv0103;Rg1C;Bg18;Ll0;Ld0;Aj0000;Bn0473800;Fp2E00:������������������������������
@@ -693,57 +734,57 @@ namespace MetadataExtractor.Formats.Exif
                     // This format is currently unsupported
                     return false;
                 }
-                if (firstFiveChars.Equals("RICOH", StringComparison.OrdinalIgnoreCase))
+                if (headerString.StartsWith("RICOH", StringComparison.OrdinalIgnoreCase))
                 {
                     PushDirectory(new RicohMakernoteDirectory());
                     // Always in Motorola byte order
-                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: true).WithShiftedBaseOffset(makernoteOffset), 8);
+                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: true).WithShiftedBaseOffset(makernoteOffset), ifdOffset: 8);
                 }
-                else if (firstTenChars.Equals("PENTAX \0II", StringComparison.Ordinal))
+                else if (headerBytes.StartsWith("PENTAX \0II"u8))
                 {
                     PushDirectory(new PentaxType2MakernoteDirectory());
-                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: false).WithShiftedBaseOffset(makernoteOffset), 10);
+                    TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: false).WithShiftedBaseOffset(makernoteOffset), ifdOffset: 10);
                 }
             }
-            else if (string.Equals(firstTenChars, "Apple iOS\0", StringComparison.Ordinal))
+            else if (headerBytes.StartsWith("Apple iOS\0"u8))
             {
                 PushDirectory(new AppleMakernoteDirectory());
                 // Always in Motorola byte order
-                TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: true).WithShiftedBaseOffset(makernoteOffset), 14);
+                TiffReader.ProcessIfd(this, context.WithByteOrder(isMotorolaByteOrder: true).WithShiftedBaseOffset(makernoteOffset), ifdOffset: 14);
             }
             else if (context.Reader.GetUInt16(makernoteOffset) == ReconyxHyperFireMakernoteDirectory.MakernoteVersion)
             {
                 var directory = new ReconyxHyperFireMakernoteDirectory();
                 Directories.Add(directory);
-                ProcessReconyxHyperFireMakernote(directory, makernoteOffset, context.Reader);
+                ProcessReconyxHyperFireMakernote(directory, context.Reader.WithShiftedBaseOffset(makernoteOffset));
             }
-            else if (string.Equals("RECONYXUF", firstNineChars, StringComparison.OrdinalIgnoreCase))
+            else if (headerString.StartsWith("RECONYXUF", StringComparison.OrdinalIgnoreCase))
             {
                 var directory = new ReconyxUltraFireMakernoteDirectory();
                 Directories.Add(directory);
-                ProcessReconyxUltraFireMakernote(directory, makernoteOffset, context.Reader);
+                ProcessReconyxUltraFireMakernote(directory, context.Reader.WithShiftedBaseOffset(makernoteOffset));
             }
-            else if (string.Equals("RECONYXH2", firstNineChars, StringComparison.OrdinalIgnoreCase))
+            else if (headerString.StartsWith("RECONYXH2", StringComparison.OrdinalIgnoreCase))
             {
                 var directory = new ReconyxHyperFire2MakernoteDirectory();
                 Directories.Add(directory);
-                ProcessReconyxHyperFire2Makernote(directory, makernoteOffset, context.Reader);
+                ProcessReconyxHyperFire2Makernote(directory, context.Reader.WithShiftedBaseOffset(makernoteOffset));
             }
-            else if (string.Equals("SAMSUNG", cameraMake, StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(cameraMake, "SAMSUNG", StringComparison.OrdinalIgnoreCase))
             {
                 // Only handles Type2 notes correctly. Others aren't implemented, and it's complex to determine which ones to use
                 PushDirectory(new SamsungType2MakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
             }
-            else if (string.Equals("DJI", cameraMake, StringComparison.Ordinal))
+            else if (string.Equals(cameraMake, "DJI", StringComparison.Ordinal))
             {
                 PushDirectory(new DjiMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
             }
-            else if (string.Equals("FLIR Systems", cameraMake, StringComparison.Ordinal))
+            else if (string.Equals(cameraMake, "FLIR Systems", StringComparison.Ordinal))
             {
                 PushDirectory(new FlirMakernoteDirectory());
-                TiffReader.ProcessIfd(this, context, makernoteOffset);
+                TiffReader.ProcessIfd(this, context, ifdOffset: makernoteOffset);
             }
             else
             {
@@ -877,16 +918,16 @@ namespace MetadataExtractor.Formats.Exif
             }
         }
 
-        private static void ProcessReconyxHyperFireMakernote(ReconyxHyperFireMakernoteDirectory directory, int makernoteOffset, IndexedReader reader)
+        private static void ProcessReconyxHyperFireMakernote(ReconyxHyperFireMakernoteDirectory directory, IndexedReader reader)
         {
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagMakernoteVersion, reader.GetUInt16(makernoteOffset));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagMakernoteVersion, reader.GetUInt16(0));
 
             // revision and build are reversed from .NET ordering
-            ushort major = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion);
-            ushort minor = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 2);
-            ushort revision = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 4);
-            string buildYear = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 6).ToString("x4");
-            string buildDate = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 8).ToString("x4");
+            ushort major = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion);
+            ushort minor = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 2);
+            ushort revision = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 4);
+            string buildYear = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 6).ToString("x4");
+            string buildDate = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagFirmwareVersion + 8).ToString("x4");
             string buildYearAndDate = buildYear + buildDate;
             if (int.TryParse(buildYear + buildDate, out int build))
             {
@@ -898,24 +939,24 @@ namespace MetadataExtractor.Formats.Exif
                 directory.AddError("Error processing Reconyx HyperFire makernote data: build '" + buildYearAndDate + "' is not in the expected format and will be omitted from Firmware Version.");
             }
 
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagTriggerMode, new string((char)reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagTriggerMode), 1));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagTriggerMode, new string((char)reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagTriggerMode), 1));
             directory.Set(ReconyxHyperFireMakernoteDirectory.TagSequence,
                           new[]
                           {
-                              reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagSequence),
-                              reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagSequence + 2)
+                              reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagSequence),
+                              reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagSequence + 2)
                           });
 
-            uint eventNumberHigh = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagEventNumber);
-            uint eventNumberLow = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagEventNumber + 2);
+            uint eventNumberHigh = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagEventNumber);
+            uint eventNumberLow = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagEventNumber + 2);
             directory.Set(ReconyxHyperFireMakernoteDirectory.TagEventNumber, (eventNumberHigh << 16) + eventNumberLow);
 
-            ushort seconds = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal);
-            ushort minutes = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 2);
-            ushort hour = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 4);
-            ushort month = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 6);
-            ushort day = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 8);
-            ushort year = reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 10);
+            ushort seconds = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal);
+            ushort minutes = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 2);
+            ushort hour = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 4);
+            ushort month = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 6);
+            ushort day = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 8);
+            ushort year = reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagDateTimeOriginal + 10);
             if (seconds < 60 &&
                 minutes < 60 &&
                 hour < 24 &&
@@ -930,62 +971,62 @@ namespace MetadataExtractor.Formats.Exif
                 directory.AddError("Error processing Reconyx HyperFire makernote data: Date/Time Original " + year + "-" + month + "-" + day + " " + hour + ":" + minutes + ":" + seconds + " is not a valid date/time.");
             }
 
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagMoonPhase, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagMoonPhase));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagAmbientTemperatureFahrenheit, reader.GetInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagAmbientTemperatureFahrenheit));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagAmbientTemperature, reader.GetInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagAmbientTemperature));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagSerialNumber, reader.GetString(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagSerialNumber, 28, Encoding.Unicode));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagMoonPhase, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagMoonPhase));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagAmbientTemperatureFahrenheit, reader.GetInt16(ReconyxHyperFireMakernoteDirectory.TagAmbientTemperatureFahrenheit));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagAmbientTemperature, reader.GetInt16(ReconyxHyperFireMakernoteDirectory.TagAmbientTemperature));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagSerialNumber, reader.GetString(ReconyxHyperFireMakernoteDirectory.TagSerialNumber, 28, Encoding.Unicode));
             // two unread bytes: the serial number's terminating null
 
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagContrast, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagContrast));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagBrightness, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagBrightness));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagSharpness, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagSharpness));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagSaturation, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagSaturation));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagInfraredIlluminator, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagInfraredIlluminator));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagMotionSensitivity, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagMotionSensitivity));
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagBatteryVoltage, reader.GetUInt16(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagBatteryVoltage) / 1000.0);
-            directory.Set(ReconyxHyperFireMakernoteDirectory.TagUserLabel, reader.GetNullTerminatedString(makernoteOffset + ReconyxHyperFireMakernoteDirectory.TagUserLabel, 44));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagContrast, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagContrast));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagBrightness, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagBrightness));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagSharpness, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagSharpness));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagSaturation, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagSaturation));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagInfraredIlluminator, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagInfraredIlluminator));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagMotionSensitivity, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagMotionSensitivity));
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagBatteryVoltage, reader.GetUInt16(ReconyxHyperFireMakernoteDirectory.TagBatteryVoltage) / 1000.0);
+            directory.Set(ReconyxHyperFireMakernoteDirectory.TagUserLabel, reader.GetNullTerminatedString(ReconyxHyperFireMakernoteDirectory.TagUserLabel, 44));
         }
 
-        private static void ProcessReconyxUltraFireMakernote(ReconyxUltraFireMakernoteDirectory directory, int makernoteOffset, IndexedReader reader)
+        private static void ProcessReconyxUltraFireMakernote(ReconyxUltraFireMakernoteDirectory directory, IndexedReader reader)
         {
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagLabel, reader.GetString(makernoteOffset, 9, Encoding.UTF8));
-            uint makernoteId = ByteConvert.FromBigEndianToNative(reader.GetUInt32(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagMakernoteId));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagLabel, reader.GetString(0, 9, Encoding.UTF8));
+            uint makernoteId = ByteConvert.FromBigEndianToNative(reader.GetUInt32(ReconyxUltraFireMakernoteDirectory.TagMakernoteId));
             directory.Set(ReconyxUltraFireMakernoteDirectory.TagMakernoteId, makernoteId);
             if (makernoteId != ReconyxUltraFireMakernoteDirectory.MakernoteId)
             {
                 directory.AddError("Error processing Reconyx UltraFire makernote data: unknown Makernote ID 0x" + makernoteId.ToString("x8"));
                 return;
             }
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagMakernoteSize, ByteConvert.FromBigEndianToNative(reader.GetUInt32(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagMakernoteSize)));
-            uint makernotePublicId = ByteConvert.FromBigEndianToNative(reader.GetUInt32(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagMakernotePublicId));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagMakernoteSize, ByteConvert.FromBigEndianToNative(reader.GetUInt32(ReconyxUltraFireMakernoteDirectory.TagMakernoteSize)));
+            uint makernotePublicId = ByteConvert.FromBigEndianToNative(reader.GetUInt32(ReconyxUltraFireMakernoteDirectory.TagMakernotePublicId));
             directory.Set(ReconyxUltraFireMakernoteDirectory.TagMakernotePublicId, makernotePublicId);
             if (makernotePublicId != ReconyxUltraFireMakernoteDirectory.MakernotePublicId)
             {
                 directory.AddError("Error processing Reconyx UltraFire makernote data: unknown Makernote Public ID 0x" + makernotePublicId.ToString("x8"));
                 return;
             }
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagMakernotePublicSize, ByteConvert.FromBigEndianToNative(reader.GetUInt16(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagMakernotePublicSize)));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagMakernotePublicSize, ByteConvert.FromBigEndianToNative(reader.GetUInt16(ReconyxUltraFireMakernoteDirectory.TagMakernotePublicSize)));
 
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagCameraVersion, ProcessReconyxUltraFireVersion(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagCameraVersion, reader));
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagUibVersion, ProcessReconyxUltraFireVersion(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagUibVersion, reader));
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagBtlVersion, ProcessReconyxUltraFireVersion(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagBtlVersion, reader));
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagPexVersion, ProcessReconyxUltraFireVersion(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagPexVersion, reader));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagCameraVersion, ProcessReconyxUltraFireVersion(ReconyxUltraFireMakernoteDirectory.TagCameraVersion, reader));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagUibVersion, ProcessReconyxUltraFireVersion(ReconyxUltraFireMakernoteDirectory.TagUibVersion, reader));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagBtlVersion, ProcessReconyxUltraFireVersion(ReconyxUltraFireMakernoteDirectory.TagBtlVersion, reader));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagPexVersion, ProcessReconyxUltraFireVersion(ReconyxUltraFireMakernoteDirectory.TagPexVersion, reader));
 
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagEventType, reader.GetString(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagEventType, 1, Encoding.UTF8));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagEventType, reader.GetString(ReconyxUltraFireMakernoteDirectory.TagEventType, 1, Encoding.UTF8));
             directory.Set(ReconyxUltraFireMakernoteDirectory.TagSequence,
                           new[]
                           {
-                              reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagSequence),
-                              reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagSequence + 1)
+                              reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagSequence),
+                              reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagSequence + 1)
                           });
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagEventNumber, ByteConvert.FromBigEndianToNative(reader.GetUInt32(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagEventNumber)));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagEventNumber, ByteConvert.FromBigEndianToNative(reader.GetUInt32(ReconyxUltraFireMakernoteDirectory.TagEventNumber)));
 
-            byte seconds = reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal);
-            byte minutes = reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 1);
-            byte hour = reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 2);
-            byte day = reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 3);
-            byte month = reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 4);
-            ushort year = ByteConvert.FromBigEndianToNative(reader.GetUInt16(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 5));
+            byte seconds = reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal);
+            byte minutes = reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 1);
+            byte hour = reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 2);
+            byte day = reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 3);
+            byte month = reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 4);
+            ushort year = ByteConvert.FromBigEndianToNative(reader.GetUInt16(ReconyxUltraFireMakernoteDirectory.TagDateTimeOriginal + 5));
             if (seconds < 60 &&
                 minutes < 60 &&
                 hour < 24 &&
@@ -999,17 +1040,17 @@ namespace MetadataExtractor.Formats.Exif
             {
                 directory.AddError("Error processing Reconyx UltraFire makernote data: Date/Time Original " + year + "-" + month + "-" + day + " " + hour + ":" + minutes + ":" + seconds + " is not a valid date/time.");
             }
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagDayOfWeek, reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagDayOfWeek));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagDayOfWeek, reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagDayOfWeek));
 
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagMoonPhase, reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagMoonPhase));
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagAmbientTemperatureFahrenheit, ByteConvert.FromBigEndianToNative(reader.GetInt16(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagAmbientTemperatureFahrenheit)));
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagAmbientTemperature, ByteConvert.FromBigEndianToNative(reader.GetInt16(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagAmbientTemperature)));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagMoonPhase, reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagMoonPhase));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagAmbientTemperatureFahrenheit, ByteConvert.FromBigEndianToNative(reader.GetInt16(ReconyxUltraFireMakernoteDirectory.TagAmbientTemperatureFahrenheit)));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagAmbientTemperature, ByteConvert.FromBigEndianToNative(reader.GetInt16(ReconyxUltraFireMakernoteDirectory.TagAmbientTemperature)));
 
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagFlash, reader.GetByte(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagFlash));
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagBatteryVoltage, ByteConvert.FromBigEndianToNative(reader.GetUInt16(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagBatteryVoltage)) / 1000.0);
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagSerialNumber, reader.GetString(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagSerialNumber, 14, Encoding.UTF8));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagFlash, reader.GetByte(ReconyxUltraFireMakernoteDirectory.TagFlash));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagBatteryVoltage, ByteConvert.FromBigEndianToNative(reader.GetUInt16(ReconyxUltraFireMakernoteDirectory.TagBatteryVoltage)) / 1000.0);
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagSerialNumber, reader.GetString(ReconyxUltraFireMakernoteDirectory.TagSerialNumber, 14, Encoding.UTF8));
             // unread byte: the serial number's terminating null
-            directory.Set(ReconyxUltraFireMakernoteDirectory.TagUserLabel, reader.GetNullTerminatedString(makernoteOffset + ReconyxUltraFireMakernoteDirectory.TagUserLabel, 20, Encoding.UTF8));
+            directory.Set(ReconyxUltraFireMakernoteDirectory.TagUserLabel, reader.GetNullTerminatedString(ReconyxUltraFireMakernoteDirectory.TagUserLabel, 20, Encoding.UTF8));
         }
 
         private static string ProcessReconyxUltraFireVersion(int versionOffset, IndexedReader reader)
@@ -1023,39 +1064,39 @@ namespace MetadataExtractor.Formats.Exif
             return major + "." + minor + "." + year + "." + month + "." + day + revision;
         }
 
-        private static void ProcessReconyxHyperFire2Makernote(ReconyxHyperFire2MakernoteDirectory directory, int makernoteOffset, IndexedReader reader)
+        private static void ProcessReconyxHyperFire2Makernote(ReconyxHyperFire2MakernoteDirectory directory, IndexedReader reader)
         {
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagFileNumber, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFileNumber));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagDirectoryNumber, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDirectoryNumber));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagFileNumber, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFileNumber));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagDirectoryNumber, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDirectoryNumber));
 
-            ushort major = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion);
-            ushort minor = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion + 2);
-            ushort revision = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion + 4);
+            ushort major = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion);
+            ushort minor = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion + 2);
+            ushort revision = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion + 4);
             directory.Set(ReconyxHyperFire2MakernoteDirectory.TagFirmwareVersion, new Version(major, minor, revision));
 
-            ushort year = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFirmwareDate);
-            ushort other = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFirmwareDate + 2);
+            ushort year = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFirmwareDate);
+            ushort other = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFirmwareDate + 2);
             directory.Set(ReconyxHyperFire2MakernoteDirectory.TagFirmwareDate, new DateTime(int.Parse(year.ToString("x4")), int.Parse((other >> 8).ToString("x2")), int.Parse((other & 0xFF).ToString("x2"))));
 
             directory.Set(ReconyxHyperFire2MakernoteDirectory.TagTriggerMode,
-                reader.GetNullTerminatedString(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagTriggerMode, 2));
+                reader.GetNullTerminatedString(ReconyxHyperFire2MakernoteDirectory.TagTriggerMode, 2));
             directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSequence,
                 new[]
                 {
-                    reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagSequence),
-                    reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagSequence + 2)
+                    reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagSequence),
+                    reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagSequence + 2)
                 });
 
-            ushort eventNumberHigh = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagEventNumber);
-            ushort eventNumberLow = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagEventNumber + 2);
+            ushort eventNumberHigh = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagEventNumber);
+            ushort eventNumberLow = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagEventNumber + 2);
             directory.Set(ReconyxHyperFire2MakernoteDirectory.TagEventNumber, (eventNumberHigh << 16) + eventNumberLow);
 
-            ushort seconds = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal);
-            ushort minutes = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 2);
-            ushort hour = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 4);
-            ushort month = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 6);
-            ushort day = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 8);
-            year = reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 10);
+            ushort seconds = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal);
+            ushort minutes = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 2);
+            ushort hour = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 4);
+            ushort month = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 6);
+            ushort day = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 8);
+            year = reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDateTimeOriginal + 10);
             if (seconds < 60 &&
                 minutes < 60 &&
                 hour < 24 &&
@@ -1069,26 +1110,26 @@ namespace MetadataExtractor.Formats.Exif
             {
                 directory.AddError("Error processing Reconyx HyperFire 2 makernote data: Date/Time Original " + year + "-" + month + "-" + day + " " + hour + ":" + minutes + ":" + seconds + " is not a valid date/time.");
             }
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagDayOfWeek, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagDayOfWeek));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagDayOfWeek, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagDayOfWeek));
 
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagMoonPhase, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagMoonPhase));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureFahrenheit, reader.GetInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureFahrenheit));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureCelcius, reader.GetInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureCelcius));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagMoonPhase, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagMoonPhase));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureFahrenheit, reader.GetInt16(ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureFahrenheit));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureCelcius, reader.GetInt16(ReconyxHyperFire2MakernoteDirectory.TagAmbientTemperatureCelcius));
 
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagContrast, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagContrast));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBrightness, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagBrightness));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSharpness, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagSharpness));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSaturation, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagSaturation));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagFlash, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagFlash));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientInfrared, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagAmbientInfrared));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientLight, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagAmbientLight));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagMotionSensitivity, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagMotionSensitivity));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltage, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltage) / 1000.0);
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltageAvg, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltageAvg) / 1000.0);
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBatteryType, reader.GetUInt16(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagBatteryType));
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagUserLabel, reader.GetNullTerminatedString(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagUserLabel, 22));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagContrast, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagContrast));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBrightness, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagBrightness));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSharpness, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagSharpness));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSaturation, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagSaturation));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagFlash, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagFlash));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientInfrared, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagAmbientInfrared));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagAmbientLight, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagAmbientLight));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagMotionSensitivity, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagMotionSensitivity));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltage, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltage) / 1000.0);
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltageAvg, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagBatteryVoltageAvg) / 1000.0);
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagBatteryType, reader.GetUInt16(ReconyxHyperFire2MakernoteDirectory.TagBatteryType));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagUserLabel, reader.GetNullTerminatedString(ReconyxHyperFire2MakernoteDirectory.TagUserLabel, 22));
             // two unread bytes: terminating null of unicode string
-            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSerialNumber, reader.GetString(makernoteOffset + ReconyxHyperFire2MakernoteDirectory.TagSerialNumber, 28, Encoding.Unicode));
+            directory.Set(ReconyxHyperFire2MakernoteDirectory.TagSerialNumber, reader.GetString(ReconyxHyperFire2MakernoteDirectory.TagSerialNumber, 28, Encoding.Unicode));
         }
     }
 }

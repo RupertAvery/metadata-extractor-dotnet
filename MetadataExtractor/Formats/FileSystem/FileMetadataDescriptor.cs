@@ -3,14 +3,9 @@
 namespace MetadataExtractor.Formats.FileSystem
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public class FileMetadataDescriptor : TagDescriptor<FileMetadataDirectory>
+    public class FileMetadataDescriptor(FileMetadataDirectory directory)
+        : TagDescriptor<FileMetadataDirectory>(directory)
     {
-        public FileMetadataDescriptor(FileMetadataDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch

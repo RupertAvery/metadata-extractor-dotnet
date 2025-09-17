@@ -3,7 +3,7 @@
 using System.Globalization;
 using MetadataExtractor.Formats.Exif;
 
-namespace MetadataExtractor.Tests
+namespace MetadataExtractor
 {
     /// <summary>Unit tests for <see cref="Directory"/>.</summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
@@ -49,8 +49,8 @@ namespace MetadataExtractor.Tests
             Assert.Equal(value.ToString(), _directory.GetString(tagType));
             Assert.True(_directory.TryGetRational(tagType, out Rational rational));
             Assert.Equal(new Rational(value, 1), rational);
-            Assert.Equal(new[] { value }, _directory.GetInt32Array(tagType));
-            Assert.Equal(new[] { unchecked((byte)value) }, _directory.GetByteArray(tagType));
+            Assert.Equal(new int[] { value }, _directory.GetInt32Array(tagType));
+            Assert.Equal(new byte[] { unchecked((byte)value) }, _directory.GetByteArray(tagType));
         }
 
         [Fact]

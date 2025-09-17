@@ -3,7 +3,6 @@
 namespace MetadataExtractor.Formats.Tga
 {
     /// <author>Dmitry Shechtman</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class TgaExtensionDirectory : Directory
     {
         public const int TagAuthorName = 1;
@@ -22,7 +21,7 @@ namespace MetadataExtractor.Formats.Tga
         public const int TagAttributesType = 14;
 
         private static readonly string[] _tagNames =
-        {
+        [
             "Author Name",
             "Comments",
             "Date/Time",
@@ -37,7 +36,7 @@ namespace MetadataExtractor.Formats.Tga
             "Thumbnail Offset",
             "Scan Line Table Offset",
             "Attributes Type"
-        };
+        ];
 
         public TgaExtensionDirectory() : base(null)
         {
@@ -51,7 +50,7 @@ namespace MetadataExtractor.Formats.Tga
             tagName = tagType > 0 && tagType <= _tagNames.Length
                 ? _tagNames[tagType - 1]
                 : null;
-            return tagName != null;
+            return tagName is not null;
         }
     }
 }

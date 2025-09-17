@@ -13,48 +13,46 @@ namespace MetadataExtractor
     /// Currently this is only used by <see cref="PanasonicMakernoteDirectory"/>.
     /// </remarks>
     /// <author>Philipp Sandhaus, Drew Noakes</author>
-    public sealed class Face
+    public sealed class Face(int x, int y, int width, int height, string? name = null, Age? age = null) : IEquatable<Face>
     {
-        public Face(int x, int y, int width, int height, string? name = null, Age? age = null)
-        {
-            X = x;
-            Y = y;
-            Width = width;
-            Height = height;
-            Name = name;
-            Age = age;
-        }
+        public int X { get; } = x;
 
-        public int X { get; }
+        public int Y { get; } = y;
 
-        public int Y { get; }
+        public int Width { get; } = width;
 
-        public int Width { get; }
+        public int Height { get; } = height;
 
-        public int Height { get; }
+        public string? Name { get; } = name;
 
-        public string? Name { get; }
-
-        public Age? Age { get; }
+        public Age? Age { get; } = age;
 
         #region Equality and hashing
 
-        private bool Equals(Face other)
+        public bool Equals(Face? other)
         {
-            return X == other.X && Y == other.Y && Width == other.Width && Height == other.Height && string.Equals(Name, other.Name) && Equals(Age, other.Age);
+            if (ReferenceEquals(this, other))
+                return true;
+            return other is not null && X == other.X && Y == other.Y && Width == other.Width && Height == other.Height && string.Equals(Name, other.Name) && Equals(Age, other.Age);
         }
 
         public override bool Equals(object? obj)
         {
-            if (obj is null)
-                return false;
-            if (ReferenceEquals(this, obj))
-                return true;
             return obj is Face face && Equals(face);
         }
 
         public override int GetHashCode()
         {
+#if NET8_0_OR_GREATER
+            HashCode hash = new();
+            hash.Add(X);
+            hash.Add(Y);
+            hash.Add(Width);
+            hash.Add(Height);
+            hash.Add(Name);
+            hash.Add(Age);
+            return hash.ToHashCode();
+#else
             unchecked
             {
                 var hashCode = X;
@@ -65,6 +63,7 @@ namespace MetadataExtractor
                 hashCode = (hashCode * 397) ^ (Age?.GetHashCode() ?? 0);
                 return hashCode;
             }
+#endif
         }
 
         #endregion
@@ -78,10 +77,10 @@ namespace MetadataExtractor
             result.Append(" width: ").Append(Width);
             result.Append(" height: ").Append(Height);
 
-            if (Name != null)
+            if (Name is not null)
                 result.Append(" name: ").Append(Name);
 
-            if (Age != null)
+            if (Age is not null)
                 result.Append(" age: ").Append(Age.ToFriendlyString());
 
             return result.ToString();

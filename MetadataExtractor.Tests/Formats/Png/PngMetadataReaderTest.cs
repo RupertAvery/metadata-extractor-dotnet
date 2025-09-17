@@ -1,15 +1,13 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using MetadataExtractor.Formats.Png;
-
-namespace MetadataExtractor.Tests.Formats.Png
+namespace MetadataExtractor.Formats.Png
 {
     /// <summary>Unit tests for <see cref="PngMetadataReader"/>.</summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
     public sealed class PngMetadataReaderTest
     {
         /// <exception cref="PngProcessingException"/>
-        /// <exception cref="System.IO.IOException"/>
+        /// <exception cref="IOException"/>
         private static IEnumerable<Directory> ProcessFile(string filePath)
         {
             using var stream = TestDataUtil.OpenRead(filePath);
@@ -46,7 +44,7 @@ namespace MetadataExtractor.Tests.Formats.Png
             Assert.Equal(PngChunkType.iTXt, directories[5].GetPngChunkType());
             var pairs = (IList<KeyValuePair>?)directories[5].GetObject(PngDirectory.TagTextualData);
             Assert.NotNull(pairs);
-            Assert.Equal(1, pairs!.Count);
+            Assert.Single(pairs);
             Assert.Equal("Comment", pairs[0].Key);
             Assert.Equal("Created with GIMP", pairs[0].Value.ToString());
         }

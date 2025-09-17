@@ -4,14 +4,9 @@ namespace MetadataExtractor.Formats.Bmp
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
     /// <author>Kevin Mott https://github.com/kwhopper</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class BmpHeaderDescriptor : TagDescriptor<BmpHeaderDirectory>
+    public sealed class BmpHeaderDescriptor(BmpHeaderDirectory directory)
+        : TagDescriptor<BmpHeaderDirectory>(directory)
     {
-        public BmpHeaderDescriptor(BmpHeaderDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             switch (tagType)
@@ -34,7 +29,7 @@ namespace MetadataExtractor.Formats.Bmp
                 case BmpHeaderDirectory.TagGammaRed:
                 case BmpHeaderDirectory.TagGammaGreen:
                 case BmpHeaderDirectory.TagGammaBlue:
-                    return $"{((double)Directory.GetInt64(tagType) / 0x10000):0.###}";
+                    return $"{(double)Directory.GetInt64(tagType) / 0x10000:0.###}";
                 //return FormatFixed1616(Directory.GetInt64(tagType));
                 case BmpHeaderDirectory.TagIntent:
                     return GetRenderingIntentDescription();

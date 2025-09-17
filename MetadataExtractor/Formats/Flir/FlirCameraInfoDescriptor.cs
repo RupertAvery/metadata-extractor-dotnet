@@ -4,13 +4,9 @@ using static MetadataExtractor.Formats.Flir.FlirCameraInfoDirectory;
 
 namespace MetadataExtractor.Formats.Flir
 {
-    public sealed class FlirCameraInfoDescriptor : TagDescriptor<FlirCameraInfoDirectory>
+    public sealed class FlirCameraInfoDescriptor(FlirCameraInfoDirectory directory)
+        : TagDescriptor<FlirCameraInfoDirectory>(directory)
     {
-        public FlirCameraInfoDescriptor(FlirCameraInfoDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -39,8 +35,8 @@ namespace MetadataExtractor.Formats.Flir
             string RelativeHumidity()
             {
                 float f = Directory.GetSingle(tagType);
-                float val = (f > 2 ? f / 100 : f);
-                return $"{(val * 100):N1} %";
+                float val = f > 2 ? f / 100 : f;
+                return $"{val * 100:N1} %";
             }
         }
     }

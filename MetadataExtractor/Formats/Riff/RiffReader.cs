@@ -28,14 +28,16 @@ namespace MetadataExtractor.Formats.Riff
 
                 // PROCESS FILE HEADER
 
-                var fileFourCc = reader.GetString(4, Encoding.ASCII);
-                if (fileFourCc != "RIFF")
-                    throw new RiffProcessingException("Invalid RIFF header: " + fileFourCc);
+                Span<byte> fileFourCc = stackalloc byte[4];
+                reader.GetBytes(fileFourCc);
+                if (!fileFourCc.SequenceEqual("RIFF"u8))
+                    throw new RiffProcessingException("Invalid RIFF header: " + Encoding.ASCII.GetString(fileFourCc));
 
                 // The total size of the chunks that follow plus 4 bytes for the 'WEBP' or 'AVI ' FourCC
                 int fileSize = reader.GetInt32();
                 int sizeLeft = fileSize;
-                string identifier = reader.GetString(4, Encoding.ASCII);
+                Span<byte> identifier = stackalloc byte[4];
+                reader.GetBytes(identifier);
                 sizeLeft -= 4;
 
                 if (!handler.ShouldAcceptRiffIdentifier(identifier))
@@ -44,7 +46,7 @@ namespace MetadataExtractor.Formats.Riff
                 var maxPosition = reader.Position + sizeLeft;
                 ProcessChunks(reader, maxPosition, handler);
             }
-            catch (System.Exception e) when (e is ImageProcessingException or IOException)
+            catch (Exception e) when (e is ImageProcessingException or IOException)
             {
                 handler.AddError(e.Message);
             }
@@ -55,6 +57,8 @@ namespace MetadataExtractor.Formats.Riff
         {
             // Processing chunks. Each chunk is 8 bytes header (4 bytes CC code + 4 bytes length of chunk) + data of the chunk
 
+            Span<byte> listName = stackalloc byte[4];
+
             while (reader.Position < maxPosition - 8)
             {
                 string chunkFourCc = reader.GetString(4, Encoding.ASCII);
@@ -64,11 +68,11 @@ namespace MetadataExtractor.Formats.Riff
                 if (chunkSize < 0 || chunkSize + reader.Position > maxPosition)
                     throw new RiffProcessingException("Invalid RIFF chunk size");
 
-                if (chunkFourCc == "LIST" || chunkFourCc == "RIFF")
+                if (chunkFourCc is "LIST" or "RIFF")
                 {
                     if (chunkSize < 4)
                         break;
-                    string listName = reader.GetString(4, Encoding.ASCII);
+                    listName = reader.GetBytes(4);
                     if (handler.ShouldAcceptList(listName))
                         ProcessChunks(reader, reader.Position + chunkSize - 4, handler);
                     else

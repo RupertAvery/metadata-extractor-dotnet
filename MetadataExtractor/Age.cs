@@ -7,8 +7,20 @@ namespace MetadataExtractor
     /// Used by certain Panasonic cameras which have face recognition features.
     /// </remarks>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    public sealed class Age
+    public sealed class Age(int years, int months, int days, int hours, int minutes, int seconds) : IEquatable<Age>
     {
+        public int Years { get; } = years;
+
+        public int Months { get; } = months;
+
+        public int Days { get; } = days;
+
+        public int Hours { get; } = hours;
+
+        public int Minutes { get; } = minutes;
+
+        public int Seconds { get; } = seconds;
+
         /// <summary>
         /// Parses an age object from the string format used by Panasonic cameras:
         /// <c>0031:07:15 00:00:00</c>
@@ -36,23 +48,6 @@ namespace MetadataExtractor
 
             return null;
         }
-
-        public Age(int years, int months, int days, int hours, int minutes, int seconds)
-        {
-            Years = years;
-            Months = months;
-            Days = days;
-            Hours = hours;
-            Minutes = minutes;
-            Seconds = seconds;
-        }
-
-        public int Years { get; }
-        public int Months { get; }
-        public int Days { get; }
-        public int Hours { get; }
-        public int Minutes { get; }
-        public int Seconds { get; }
 
         public override string ToString()
         {
@@ -84,22 +79,30 @@ namespace MetadataExtractor
 
         #region Equality and hashing
 
-        private bool Equals(Age? other)
+        public bool Equals(Age? other)
         {
-            return other != null && Years == other.Years && Months == other.Months && Days == other.Days && Hours == other.Hours && Minutes == other.Minutes && Seconds == other.Seconds;
+            if (ReferenceEquals(this, other))
+                return true;
+            return other is not null && Years == other.Years && Months == other.Months && Days == other.Days && Hours == other.Hours && Minutes == other.Minutes && Seconds == other.Seconds;
         }
 
         public override bool Equals(object? obj)
         {
-            if (obj is null)
-                return false;
-            if (ReferenceEquals(this, obj))
-                return true;
             return obj is Age age && Equals(age);
         }
 
         public override int GetHashCode()
         {
+#if NET8_0_OR_GREATER
+            HashCode hash = new();
+            hash.Add(Years);
+            hash.Add(Months);
+            hash.Add(Days);
+            hash.Add(Hours);
+            hash.Add(Minutes);
+            hash.Add(Seconds);
+            return hash.ToHashCode();
+#else
             unchecked
             {
                 var hashCode = Years;
@@ -110,6 +113,7 @@ namespace MetadataExtractor
                 hashCode = (hashCode * 397) ^ Seconds;
                 return hashCode;
             }
+#endif
         }
 
         #endregion

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
+using System.Buffers;
 using MetadataExtractor.Formats.Jpeg;
 using static MetadataExtractor.Formats.Flir.FlirCameraInfoDirectory;
 
@@ -12,9 +13,9 @@ namespace MetadataExtractor.Formats.Flir
 
         public bool ExtractRawThermalImage { get; set; }
 
-        private byte[] PreambleBytes { get; } = Encoding.ASCII.GetBytes(JpegSegmentPreamble);
+        private ReadOnlySpan<byte> PreambleBytes => "FLIR\0"u8;
 
-        public ICollection<JpegSegmentType> SegmentTypes { get; } = new[] { JpegSegmentType.App1 };
+        public IReadOnlyCollection<JpegSegmentType> SegmentTypes { get; } = [JpegSegmentType.App1];
 
         public IEnumerable<Directory> ReadJpegSegments(IEnumerable<JpegSegment> segments)
         {
@@ -26,35 +27,44 @@ namespace MetadataExtractor.Formats.Flir
             foreach (var segment in segments)
             {
                 // Skip segments not starting with the required preamble
-                if (segment.Bytes.StartsWith(preamble))
+                if (segment.Span.StartsWith(preamble))
                 {
                     length += segment.Bytes.Length - preambleLength;
                 }
             }
 
             if (length == 0)
-                return Enumerable.Empty<Directory>();
+                return [];
 
-            var buffer = new byte[length];
-            using var merged = new MemoryStream(buffer);
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
 
-            foreach (var segment in segments)
+            try
             {
-                // Skip segments not starting with the required preamble
-                if (segment.Bytes.StartsWith(preamble))
-                {
-                    merged.Write(segment.Bytes, preambleLength, segment.Bytes.Length - preambleLength);
-                }
-            }
+                using var merged = new MemoryStream(buffer);
 
-            return Extract(new ByteArrayReader(buffer));
+                foreach (var segment in segments)
+                {
+                    // Skip segments not starting with the required preamble
+                    if (segment.Span.StartsWith(preamble))
+                    {
+                        merged.Write(segment.Bytes, preambleLength, segment.Bytes.Length - preambleLength);
+                    }
+                }
+
+                return Extract(new ByteArrayReader(buffer));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         public IEnumerable<Directory> Extract(IndexedReader reader)
         {
-            var header = reader.GetUInt32(0);
+            Span<byte> header = stackalloc byte[4];
+            reader.GetBytes(0, header);
 
-            if (header != 0x46464600)
+            if (!header.SequenceEqual("FFF\0"u8))
             {
                 var flirHeaderDirectory = new FlirHeaderDirectory();
                 flirHeaderDirectory.AddError("Unexpected FFF header bytes.");
@@ -153,12 +163,15 @@ namespace MetadataExtractor.Formats.Flir
                     directory.Set(TagRawValueMedian, reader2.GetUInt16(TagRawValueMedian));
                     directory.Set(TagRawValueRange, reader2.GetUInt16(TagRawValueRange));
 
-                    var dateTimeBytes = reader2.GetBytes(TagDateTimeOriginal, 10);
-                    var dateTimeReader = new SequentialByteArrayReader(dateTimeBytes, isMotorolaByteOrder: false);
+                    Span<byte> dateTimeBytes = stackalloc byte[10];
+                    reader2.GetBytes(TagDateTimeOriginal, dateTimeBytes);
+                    var dateTimeReader = new BufferReader(dateTimeBytes, isBigEndian: false);
                     var tm = dateTimeReader.GetUInt32();
                     var ss = dateTimeReader.GetUInt32() & 0xffff;
                     var tz = dateTimeReader.GetInt16();
-                    directory.Set(TagDateTimeOriginal, new DateTimeOffset(DateUtil.FromUnixTime(tm - tz * 60).AddSeconds(ss / 1000d), TimeSpan.FromMinutes(tz)));
+                    directory.Set(TagDateTimeOriginal, new DateTimeOffset(
+                        dateTime: DateUtil.FromUnixTime(tm - tz * 60).AddSeconds(ss / 1000d),
+                        offset: TimeSpan.FromMinutes(tz)));
 
                     directory.Set(TagFocusStepCount, reader2.GetUInt16(TagFocusStepCount));
                     directory.Set(TagFocusDistance, reader2.GetFloat32(TagFocusDistance));

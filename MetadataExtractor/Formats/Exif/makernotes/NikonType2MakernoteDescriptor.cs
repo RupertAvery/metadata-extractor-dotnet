@@ -7,14 +7,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// Type-2 applies to the E990 and D-series cameras such as the D1, D70 and D100.
     /// </summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class NikonType2MakernoteDescriptor : TagDescriptor<NikonType2MakernoteDirectory>
+    public sealed class NikonType2MakernoteDescriptor(NikonType2MakernoteDirectory directory)
+        : TagDescriptor<NikonType2MakernoteDirectory>(directory)
     {
-        public NikonType2MakernoteDescriptor(NikonType2MakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -142,7 +137,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (values.Length != 4 || values[0] != 0 || values[2] != 0 || values[3] != 0)
                 return "Unknown (" + Directory.GetString(NikonType2MakernoteDirectory.TagAfFocusPosition) + ")";
 
-            return (values[1]) switch
+            return values[1] switch
             {
                 0 => "Centre",
                 1 => "Top",

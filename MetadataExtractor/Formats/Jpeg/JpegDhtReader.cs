@@ -8,7 +8,7 @@ namespace MetadataExtractor.Formats.Jpeg
     /// <author>Kevin Mott https://github.com/kwhopper</author>
     public sealed class JpegDhtReader : IJpegSegmentMetadataReader
     {
-        ICollection<JpegSegmentType> IJpegSegmentMetadataReader.SegmentTypes { get; } = new[] { JpegSegmentType.Dht };
+        IReadOnlyCollection<JpegSegmentType> IJpegSegmentMetadataReader.SegmentTypes { get; } = [JpegSegmentType.Dht];
 
         public IEnumerable<Directory> ReadJpegSegments(IEnumerable<JpegSegment> segments)
         {
@@ -23,7 +23,7 @@ namespace MetadataExtractor.Formats.Jpeg
                 Extract(new SequentialByteArrayReader(segment.Bytes), directory);
             }
 
-            if (directory != null)
+            if (directory is not null)
                 return new List<Directory>() { directory };
 
             return Directory.EmptyList;
@@ -43,7 +43,7 @@ namespace MetadataExtractor.Formats.Jpeg
                     int vCount = 0;
                     foreach (byte b in lBytes)
                     {
-                        vCount += (b & 0xFF);
+                        vCount += b & 0xFF;
                     }
                     byte[] vBytes = GetBytes(reader, vCount);
                     directory.AddTable(new HuffmanTable(tableClass, tableDestinationId, lBytes, vBytes));

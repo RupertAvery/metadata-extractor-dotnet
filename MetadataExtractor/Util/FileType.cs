@@ -78,7 +78,7 @@ namespace MetadataExtractor.Util
         /// <summary>Encapsulated PostScript.</summary>
         Eps = 23,
 
-        /// <summary>Truevision graphics.</summary>
+        /// <summary>Truevision graphics (Targa).</summary>
         Tga = 24,
 
         /// <summary>MPEG-1 / MPEG-2 Audio Layer III.</summary>
@@ -88,13 +88,36 @@ namespace MetadataExtractor.Util
         Heif = 26,
 
         /// <summary>MPEG-4 Part 14.</summary>
-        Mp4 = 27
+        Mp4 = 27,
+
+        /// <summary>AV1 Image File Format.</summary>
+        Avif = 28,
+
+        /// <summary>DNG Image File Format.</summary>
+        Dng = 29,
+
+        /// <summary>GPR (GoPro) Image File Format.</summary>
+        GoPro = 30,
+
+        /// <summary>KDC (Kodak) Image File Format.</summary>
+        Kdc = 31,
+
+        /// <summary>3FR (Hasselblad) Image File Format.</summary>
+        ThreeFR = 32,
+
+        /// <summary>PEF (Pentax) Image File Format.</summary>
+        Pef = 33,
+
+        /// <summary>SRW (Samsung) Image File Format.</summary>
+        Srw = 34,
+
+        Pdf = 35
     }
 
     public static class FileTypeExtensions
     {
         private static readonly string[] _shortNames =
-        {
+        [
             "Unknown",
             "JPEG",
             "TIFF",
@@ -121,12 +144,20 @@ namespace MetadataExtractor.Util
             "EPS",
             "TGA",
             "MP3",
-            "HEIC",
-            "MP4"
-        };
+            "HEIF",
+            "MP4",
+            "AVIF",
+            "DNG",
+            "GPR",
+            "KDC",
+            "3FR",
+            "PEF",
+            "SRW",
+            "PDF"
+        ];
 
         private static readonly string[] _longNames =
-        {
+        [
             "Unknown",
             "Joint Photographic Experts Group",
             "Tagged Image File Format",
@@ -155,10 +186,18 @@ namespace MetadataExtractor.Util
             "MPEG Audio Layer III",
             "High Efficiency Image File Format",
             "MPEG-4 Part 14",
-        };
+            "AV1 Image File Format",
+            "Digital Negative",
+            "GoPro Raw",
+            "Kodak Raw",
+            "Hasselblad Raw",
+            "Pentax Raw",
+            "Samsung Raw",
+            "Portable Document Format"
+        ];
 
         private static readonly string?[] _mimeTypes =
-        {
+        [
             null,
             "image/jpeg",
             "image/tiff",
@@ -172,12 +211,12 @@ namespace MetadataExtractor.Util
             "audio/vnd.wave",
             "video/vnd.avi",
             "image/webp",
-            null, // Sony RAW
-            null,
-            null,
-            null,
-            null,
-            null,
+            "image/x-sony-arw", // https://stackoverflow.com/a/47612661/24874
+            "image/x-canon-crw",
+            "image/x-canon-cr2",
+            "image/x-nikon-nef",
+            "image/x-olympus-orf",
+            "image/x-fuji-raf",
             null,
             "video/quicktime",
             "image/x-portable-graymap",
@@ -187,76 +226,92 @@ namespace MetadataExtractor.Util
             "audio/mpeg",
             "image/heic",
             "video/mp4",
-        };
+            "image/avif",
+            "image/x-adobe-dng",
+            "image/x-gopro-gpr",
+            "image/x-kodak-kdc",
+            "image/x-hasselblad-3fr",
+            "image/x-pentax-pef",
+            "image/x-samsung-srw",
+            "application/pdf"
+        ];
 
         private static readonly string[]?[] _extensions =
-        {
+        [
             null,
-            new[] { "jpg", "jpeg", "jpe" },
-            new[] { "tiff", "tif" },
-            new[] { "psd" },
-            new[] { "png" },
-            new[] { "bmp" },
-            new[] { "gif" },
-            new[] { "ico" },
-            new[] { "pcx" },
+            ["jpg", "jpeg", "jpe"],
+            ["tiff", "tif"],
+            ["psd"],
+            ["png"],
+            ["bmp"],
+            ["gif"],
+            ["ico"],
+            ["pcx"],
             null, // RIFF
-            new[] { "wav", "wave" },
-            new[] { "avi" },
-            new[] { "webp" },
-            new[] { "arw" },
-            new[] { "crw" },
-            new[] { "cr2" },
-            new[] { "nef" },
-            new[] { "orf" },
-            new[] { "raf" },
-            new[] { "rw2" },
-            new[] { "mov" },
-            new[] { "pbm", "ppm" },
-            new[] { "cr3", "crm" },
-            new[] { "eps", "epsf", "epsi" },
-            new[] { "tga", "icb", "vda", "vst" },
-            new[] { "mp3" },
-            new[] { "heic", "heif", "avci" },
-            new[] { "mp4", "m4a", "m4p", "m4b", "m4r", "m4v" }
-        };
+            ["wav", "wave"],
+            ["avi"],
+            ["webp"],
+            ["arw"],
+            ["crw"],
+            ["cr2"],
+            ["nef"],
+            ["orf"],
+            ["raf"],
+            ["rw2"],
+            ["mov"],
+            ["pbm", "ppm"],
+            ["cr3", "crm"],
+            ["eps", "epsf", "epsi"],
+            ["tga", "icb", "vda", "vst"],
+            ["mp3"],
+            ["heic", "heif", "avci"],
+            ["mp4", "m4a", "m4p", "m4b", "m4r", "m4v"],
+            ["avif"],
+            ["dng"],
+            ["gpr"],
+            ["kdc"],
+            ["3fr"],
+            ["pef"],
+            ["srw"],
+            ["pdf"]
+        ];
 
         public static string GetName(this FileType fileType)
         {
-            var i = (int)fileType;
-            if (i < 0 || i >= _shortNames.Length)
+            var i = (uint)fileType;
+            if (i >= _shortNames.Length)
                 throw new ArgumentException($"Invalid {nameof(FileType)} enum member.", nameof(fileType));
             return _shortNames[i];
         }
 
         public static string GetLongName(this FileType fileType)
         {
-            var i = (int)fileType;
-            if (i < 0 || i >= _longNames.Length)
+            var i = (uint)fileType;
+            if (i >= _longNames.Length)
                 throw new ArgumentException($"Invalid {nameof(FileType)} enum member.", nameof(fileType));
             return _longNames[i];
         }
 
         public static string? GetMimeType(this FileType fileType)
         {
-            var i = (int)fileType;
-            if (i < 0 || i >= _mimeTypes.Length)
+            var i = (uint)fileType;
+            if (i >= _mimeTypes.Length)
                 throw new ArgumentException($"Invalid {nameof(FileType)} enum member.", nameof(fileType));
             return _mimeTypes[i];
         }
 
         public static string? GetCommonExtension(this FileType fileType)
         {
-            var i = (int)fileType;
-            if (i < 0 || i >= _extensions.Length)
+            var i = (uint)fileType;
+            if (i >= _extensions.Length)
                 throw new ArgumentException($"Invalid {nameof(FileType)} enum member.", nameof(fileType));
             return _extensions[i]?.FirstOrDefault();
         }
 
         public static IEnumerable<string>? GetAllExtensions(this FileType fileType)
         {
-            var i = (int)fileType;
-            if (i < 0 || i >= _extensions.Length)
+            var i = (uint)fileType;
+            if (i >= _extensions.Length)
                 throw new ArgumentException($"Invalid {nameof(FileType)} enum member.", nameof(fileType));
             return _extensions[i];
         }

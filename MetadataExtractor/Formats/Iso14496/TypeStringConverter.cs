@@ -7,13 +7,12 @@ namespace MetadataExtractor.Formats.Iso14496
         public static string ToTypeString(uint input)
         {
             return new(
-                new[]
-                {
+                [
                     (char)(input >> 24),
                     (char)((input >> 16) & 0xFF),
                     (char)((input >> 8) & 0xFF),
                     (char)(input & 0xFF)
-                });
+                ]);
         }
 
         public static uint ToTypeId(string typeString)
@@ -27,7 +26,7 @@ namespace MetadataExtractor.Formats.Iso14496
                 (((typeString[0] & 0xFF) << 24) |
                  ((typeString[1] & 0xFF) << 16) |
                  ((typeString[2] & 0xFF) << 8) |
-                 ( typeString[3] & 0xFF));
+                 (typeString[3] & 0xFF));
         }
     }
 }

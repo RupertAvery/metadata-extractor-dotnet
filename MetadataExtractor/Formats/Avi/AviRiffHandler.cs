@@ -29,7 +29,7 @@ namespace MetadataExtractor.Formats.Avi
             _directories = directories;
         }
 
-        public bool ShouldAcceptRiffIdentifier(string identifier) => identifier == "AVI ";
+        public bool ShouldAcceptRiffIdentifier(ReadOnlySpan<byte> identifier) => identifier.SequenceEqual("AVI "u8);
 
         public bool ShouldAcceptChunk(string fourCc) => fourCc switch
         {
@@ -39,13 +39,12 @@ namespace MetadataExtractor.Formats.Avi
             _ => false
         };
 
-        public bool ShouldAcceptList(string fourCc) => fourCc switch
+        public bool ShouldAcceptList(ReadOnlySpan<byte> fourCc)
         {
-            "hdrl" => true,
-            "strl" => true,
-            "AVI " => true,
-            _ => false
-        };
+            return fourCc.SequenceEqual("hdrl"u8)
+                || fourCc.SequenceEqual("strl"u8)
+                || fourCc.SequenceEqual("AVI "u8);
+        }
 
         public void ProcessChunk(string fourCc, byte[] payload)
         {
@@ -53,7 +52,7 @@ namespace MetadataExtractor.Formats.Avi
             {
                 case "strh":
                 {
-                    var reader = new ByteArrayReader(payload, isMotorolaByteOrder: false);
+                    var reader = new BufferReader(payload, isBigEndian: false);
 
                     var directory = GetOrCreateAviDirectory();
                     try
@@ -75,20 +74,20 @@ namespace MetadataExtractor.Formats.Avi
 
                         if (fccType == "vids")
                         {
-                            directory.Set(AviDirectory.TagFramesPerSecond, (dwRate / dwScale));
+                            directory.Set(AviDirectory.TagFramesPerSecond, dwRate / dwScale);
 
                             double duration = dwLength / (dwRate / dwScale);
-                            int hours = (int)duration / (int)(Math.Pow(60, 2));
-                            int minutes = ((int)duration / (int)(Math.Pow(60, 1))) - (hours * 60);
-                            int seconds = (int)Math.Round((duration / (Math.Pow(60, 0))) - (minutes * 60));
+                            int hours = (int)duration / (int)Math.Pow(60, 2);
+                            int minutes = ((int)duration / (int)Math.Pow(60, 1)) - (hours * 60);
+                            int seconds = (int)Math.Round((duration / Math.Pow(60, 0)) - (minutes * 60));
                             string time = new DateTime(new TimeSpan(hours, minutes, seconds).Ticks).ToString("HH:mm:ss");
 
                             directory.Set(AviDirectory.TagDuration, time);
-                            directory.Set(AviDirectory.TagVideoCodec, fccHandler!);
+                            directory.Set(AviDirectory.TagVideoCodec, fccHandler);
                         }
                         else if (fccType == "auds")
                         {
-                            directory.Set(AviDirectory.TagSamplesPerSecond, (dwRate / dwScale));
+                            directory.Set(AviDirectory.TagSamplesPerSecond, dwRate / dwScale);
                         }
                     }
                     catch (IOException e)
@@ -102,8 +101,13 @@ namespace MetadataExtractor.Formats.Avi
                 {
                     var directory = GetOrCreateAviDirectory();
 
-                    var reader = new ByteArrayReader(payload, isMotorolaByteOrder: false);
-                    try
+                    var reader = new BufferReader(payload, isBigEndian: false);
+
+                    if (payload.Length < 40)
+                    {
+                        directory.AddError("Insufficient bytes for AviRiff chunk 'avih'");
+                    }
+                    else
                     {
                         //int dwMicroSecPerFrame = reader.GetInt32(0);
                         //int dwMaxBytesPerSec = reader.GetInt32(4);
@@ -121,21 +125,20 @@ namespace MetadataExtractor.Formats.Avi
                         directory.Set(AviDirectory.TagHeight, dwHeight);
                         directory.Set(AviDirectory.TagStreams, dwStreams);
                     }
-                    catch (IOException e)
-                    {
-                        directory.AddError("Exception reading AviRiff chunk 'avih' : " + e.Message);
-                    }
 
                     break;
                 }
                 case "IDIT":
                 {
-                    var reader = new ByteArrayReader(payload);
-                    var str = reader.GetString(0, payload.Length, Encoding.ASCII);
-                    if (str.Length == 26 && str.EndsWith("\n\0", StringComparison.Ordinal))
+                    string str;
+                    if (payload.Length is 26 && payload.AsSpan().EndsWith("\n\0"u8))
                     {
                         // ?0A 00? "New Line" + padded to nearest WORD boundary
-                        str = str.Substring(0, 24);
+                        str = Encoding.ASCII.GetString(payload.AsSpan(0, 24));
+                    }
+                    else
+                    {
+                        str = Encoding.ASCII.GetString(payload);
                     }
                     GetOrCreateAviDirectory().Set(AviDirectory.TagDateTimeOriginal, str);
                     break;

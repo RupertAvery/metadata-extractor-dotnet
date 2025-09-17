@@ -6,14 +6,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// Provides human-readable string representations of tag values stored in a <see cref="SigmaMakernoteDirectory"/>.
     /// </summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public class SigmaMakernoteDescriptor : TagDescriptor<SigmaMakernoteDirectory>
+    public class SigmaMakernoteDescriptor(SigmaMakernoteDirectory directory)
+        : TagDescriptor<SigmaMakernoteDirectory>(directory)
     {
-        public SigmaMakernoteDescriptor(SigmaMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -30,7 +25,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (string.IsNullOrEmpty(value))
                 return null;
 
-            return (value![0]) switch
+            return value![0] switch
             {
                 '8' => "Multi Segment",
                 'A' => "Average",
@@ -45,7 +40,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (string.IsNullOrEmpty(value))
                 return null;
 
-            return (value![0]) switch
+            return value![0] switch
             {
                 'A' => "Aperture Priority AE",
                 'M' => "Manual",

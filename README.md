@@ -1,9 +1,8 @@
-![metadata-extractor logo](https://cdn.rawgit.com/drewnoakes/metadata-extractor/master/Resources/metadata-extractor-logo.svg)
+![metadata-extractor logo](https://raw.githubusercontent.com/drewnoakes/metadata-extractor/main/Resources/metadata-extractor-logo.svg)
 
-[![Build Status](https://dev.azure.com/metadata-extractor/metadata-extractor-dotnet/_apis/build/status/drewnoakes.metadata-extractor-dotnet?branchName=master)](https://dev.azure.com/metadata-extractor/metadata-extractor-dotnet/_build/latest?definitionId=1&branchName=master)
+[![Build Status](https://github.com/drewnoakes/metadata-extractor-dotnet/actions/workflows/CI.yml/badge.svg)](https://github.com/drewnoakes/metadata-extractor-dotnet/actions/)
 [![MetadataExtractor NuGet version](https://img.shields.io/nuget/v/MetadataExtractor)](https://www.nuget.org/packages/MetadataExtractor/)
-[![MetadataExtractor on fuget.org](https://www.fuget.org/packages/MetadataExtractor/badge.svg)](https://www.fuget.org/packages/MetadataExtractor)
-[![MetadataExtractor Nuget download count](https://img.shields.io/nuget/dt/MetadataExtractor)](https://www.nuget.org/packages/MetadataExtractor/)
+[![MetadataExtractor NuGet download count](https://img.shields.io/nuget/dt/MetadataExtractor)](https://www.nuget.org/packages/MetadataExtractor/)
 
 _MetadataExtractor_ is a straightforward .NET library for reading metadata from image, movie and audio files.
 
@@ -15,7 +14,7 @@ Either add this to your project file
 
 ```xml
 <ItemGroup>
-    <PackageReference Include="MetadataExtractor" Version="2.7.3" />
+    <PackageReference Include="MetadataExtractor" Version="2.8.1" />
 </ItemGroup>
 ```
 
@@ -73,49 +72,49 @@ The library understands several formats of metadata, many of which may be presen
 * [XMP](http://en.wikipedia.org/wiki/Extensible_Metadata_Platform)
 * [JFIF / JFXX](http://en.wikipedia.org/wiki/JPEG_File_Interchange_Format)
 * [ICC Profiles](http://en.wikipedia.org/wiki/ICC_profile)
-* [Photoshop](http://en.wikipedia.org/wiki/Photoshop) fields
-* [WebP](http://en.wikipedia.org/wiki/WebP) properties
-* [Netpbm](https://en.wikipedia.org/wiki/Netpbm_format) properties
-* [PNG](http://en.wikipedia.org/wiki/Portable_Network_Graphics) properties
-* [BMP](http://en.wikipedia.org/wiki/BMP_file_format) properties
-* [GIF](http://en.wikipedia.org/wiki/Graphics_Interchange_Format) properties
-* [ICO](https://en.wikipedia.org/wiki/ICO_(file_format)) properties
-* [PCX](http://en.wikipedia.org/wiki/PCX) properties
+* [Photoshop](https://en.wikipedia.org/wiki/Adobe_Photoshop)
 
 It supports various file types.
 
 * Images
-  * BMP
-  * EPS
-  * GIF
-  * HEIF / HEIC
-  * ICO
-  * JPEG / JFIF
-  * Netpbm
-  * PCX
-  * PNG
-  * PSD
-  * TGA
-  * TIFF / BigTIFF
-  * WebP
-  * Camera Raw
-    * ARW (Sony)
-    * CR2 (Canon)
+  * [AVIF](https://en.wikipedia.org/wiki/AVIF)
+  * [BMP](https://en.wikipedia.org/wiki/BMP_file_format)
+  * [DNG](https://en.wikipedia.org/wiki/Digital_Negative)
+  * [EPS](https://en.wikipedia.org/wiki/Encapsulated_PostScript)
+  * [GIF](http://en.wikipedia.org/wiki/Graphics_Interchange_Format)
+  * [HEIF](https://en.wikipedia.org/wiki/High_Efficiency_Image_File_Format) / [HEIC](https://en.wikipedia.org/wiki/High_Efficiency_Image_File_Format#HEIC:_HEVC_in_HEIF)
+  * [ICO](https://en.wikipedia.org/wiki/ICO_(file_format))
+  * [JPEG](https://en.wikipedia.org/wiki/JPEG) / [JFIF](https://en.wikipedia.org/wiki/JPEG_File_Interchange_Format)
+  * [Netpbm](https://en.wikipedia.org/wiki/Netpbm_format)
+  * [PCX](http://en.wikipedia.org/wiki/PCX)
+  * [PNG](http://en.wikipedia.org/wiki/Portable_Network_Graphics)
+  * [PSD]([url](https://en.wikipedia.org/wiki/Adobe_Photoshop#File_format))
+  * [TGA](https://en.wikipedia.org/wiki/Truevision_TGA)
+  * [TIFF]([url](https://en.wikipedia.org/wiki/TIFF)) / [BigTIFF]([url](https://en.wikipedia.org/wiki/TIFF#BigTIFF))
+  * [WebP](http://en.wikipedia.org/wiki/WebP)
+  * [Camera Raw](https://en.wikipedia.org/wiki/Raw_image_format)
+    * 3FR (Hasselblad)
+    * [ARW](https://en.wikipedia.org/wiki/Sony_%CE%B1) (Sony)
+    * CRW / CR2 / CR3 / CRX (Canon)
+    * GPR (GoPro)
+    * KDC (Kodak)
     * NEF (Nikon)
-    * ORF (Olympus)
+    * [ORF](https://en.wikipedia.org/wiki/ORF_format) (Olympus)
+    * PEF (Pentax)
+    * RAF (Fujifilm)
     * RW2 (Panasonic)
     * RWL (Leica)
     * SRW (Samsung)
 
 * Movies
-  * AVCI
-  * AVI
-  * MOV (QuickTime)
-  * MP4
+  * [AVCI](https://en.wikipedia.org/wiki/Advanced_Video_Coding)
+  * [AVI](https://en.wikipedia.org/wiki/Audio_Video_Interleave)
+  * [MOV](https://en.wikipedia.org/wiki/QuickTime_File_Format) (QuickTime)
+  * [MP4](https://en.wikipedia.org/wiki/MP4_file_format)
 
 * Audio
-  * WAV
-  * MP3
+  * [WAV](https://en.wikipedia.org/wiki/WAV)
+  * [MP3](https://en.wikipedia.org/wiki/MP3)
 
 Camera-specific "makernote" data is decoded for cameras manufactured by:
 
@@ -136,6 +135,8 @@ Camera-specific "makernote" data is decoded for cameras manufactured by:
 * Panasonic
 * Pentax
 * Reconyx
+* Ricoh
+* Samsung
 * Sanyo
 * Sigma/Foveon
 * Sony
@@ -144,22 +145,34 @@ Camera-specific "makernote" data is decoded for cameras manufactured by:
 
 This library targets:
 
-- .NET Framework 3.5 (`net35`)
-- .NET Framework 4.5 (`net45`)
-- .NET Standard 1.3 (`netstandard1.3`)
+- .NET 8.0 (`net8.0`)
 - .NET Standard 2.0 (`netstandard2.0`)
+- .NET Standard 2.1 (`netstandard2.1`)
 
 All target frameworks are provided via the [one NuGet package](https://www.nuget.org/packages/MetadataExtractor).
 
-`net35` and `net45` target the full .NET Framework. `net45` uses the newer `IReadOnlyList<>` on some public APIs where `net35` uses `IList<>`. Internally `net45` also uses some newer library features for slightly improved performance.
+`net8.0` implements .NET 8, including support for NativeAOT.
 
-`netstandard1.3` implements version 1.3 of the [.NET Standard](https://docs.microsoft.com/en-us/dotnet/articles/standard/library) which covers .NET Core, Mono, Xamarin platforms, UWP, and future platforms. 
+`netstandard2.0` implements version 2.0 of the [.NET Standard](https://docs.microsoft.com/en-us/dotnet/articles/standard/library) which covers .NET Framework and .NET Core.
 
-A PCL build was supported until [version 1.5.3](https://www.nuget.org/packages/MetadataExtractor/1.5.3) which supported Silverlight 5.0, Windows 8.0, Windows Phone 8.1 and Windows Phone Silverlight 8.0. PCL versions did not support file-system metadata due to restricted IO APIs.
+`netstandard2.1` implements version 2.1 of the .NET Standard, which uses newer APIs where possible.
+
+<details>
+  <summary>Support for older targets in previous versions</summary>
+
+- A PCL build was supported until [version 1.5.3](https://www.nuget.org/packages/MetadataExtractor/1.5.3) which supported Silverlight 5.0, Windows 8.0, Windows Phone 8.1 and Windows Phone Silverlight 8.0. PCL versions did not support file-system metadata due to restricted IO APIs.
+
+- A `netstandard1.3` build was supported until [version 2.8.1](https://www.nuget.org/packages/MetadataExtractor/2.8.1). Support for this framework was dropped in mid 2025 in response to Microsoft advisory [NETSDK1215](https://aka.ms/dotnet/dotnet-standard-guidance) (since .NET SDK 9).
+
+- A `net462` build was supported until [version 2.8.1](https://www.nuget.org/packages/MetadataExtractor/2.8.1). This target became obsolete with the introduction of `netstandard2.0`.
+
+- A `net3.5` build was supported until [version 2.8.1](https://www.nuget.org/packages/MetadataExtractor/2.8.1). Support for this framework was dropped in early 2024 to enable use of newer, more efficient, .NET APIs.
+
+</details>
 
 ## Building
 
-Building this repo requires a recent version of Visual Studio 2019. Ensure you have the _.NET Core Development Tools_ workload installed via the Visual Studio Installer.
+Building this repo requires a recent version of Visual Studio 2022. Ensure you have the _.NET Core Development Tools_ workload installed via the Visual Studio Installer.
 
 The library itself, once built, may be consumed from projects in much earlier versions of Visual Studio.
 

@@ -5,20 +5,8 @@ using static MetadataExtractor.Formats.Wav.WavFormatDirectory;
 namespace MetadataExtractor.Formats.Wav
 {
     /// <author>Dmitry Shechtman</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class WavFormatDescriptor : TagDescriptor<WavFormatDirectory>
+    public sealed class WavFormatDescriptor(WavFormatDirectory directory) : TagDescriptor<WavFormatDirectory>(directory)
     {
-#if NET35 || NET45
-        private static readonly byte[] _emptyByteArray = new byte[0];
-#else
-        private static readonly byte[] _emptyByteArray = Array.Empty<byte>();
-#endif
-
-        public WavFormatDescriptor(WavFormatDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tag)
         {
             return tag switch
@@ -26,7 +14,7 @@ namespace MetadataExtractor.Formats.Wav
                 TagFormat => GetFormatDescription(),
                 TagSamplesPerSec => Directory.GetUInt32(tag).ToString("0 bps"),
                 TagBytesPerSec => Directory.GetUInt32(tag).ToString("0 bps"),
-                TagSubformat => BitConverter.ToString(Directory.GetByteArray(tag) ?? _emptyByteArray).Replace("-", ""),
+                TagSubformat => BitConverter.ToString(Directory.GetByteArray(tag) ?? []).Replace("-", ""),
                 _ => base.GetDescription(tag),
             };
         }

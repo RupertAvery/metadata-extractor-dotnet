@@ -3,43 +3,19 @@
 namespace MetadataExtractor.Formats.Ico
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class IcoDescriptor : TagDescriptor<IcoDirectory>
+    public sealed class IcoDescriptor(IcoDirectory directory)
+        : TagDescriptor<IcoDirectory>(directory)
     {
-        public IcoDescriptor(IcoDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
-            switch (tagType)
+            return tagType switch
             {
-                case IcoDirectory.TagImageType:
-                {
-                    return GetImageTypeDescription();
-                }
-
-                case IcoDirectory.TagImageWidth:
-                {
-                    return GetImageWidthDescription();
-                }
-
-                case IcoDirectory.TagImageHeight:
-                {
-                    return GetImageHeightDescription();
-                }
-
-                case IcoDirectory.TagColourPaletteSize:
-                {
-                    return GetColourPaletteSizeDescription();
-                }
-
-                default:
-                {
-                    return base.GetDescription(tagType);
-                }
-            }
+                IcoDirectory.TagImageType => GetImageTypeDescription(),
+                IcoDirectory.TagImageWidth => GetImageWidthDescription(),
+                IcoDirectory.TagImageHeight => GetImageHeightDescription(),
+                IcoDirectory.TagColourPaletteSize => GetColourPaletteSizeDescription(),
+                _ => base.GetDescription(tagType)
+            };
         }
 
         public string? GetImageTypeDescription()

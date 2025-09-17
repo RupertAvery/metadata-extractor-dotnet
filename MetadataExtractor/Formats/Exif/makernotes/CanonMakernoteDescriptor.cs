@@ -1,20 +1,14 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using JetBrains.Annotations;
 namespace MetadataExtractor.Formats.Exif.Makernotes
 {
     /// <summary>
     /// Provides human-readable string representations of tag values stored in a <see cref="CanonMakernoteDirectory"/>.
     /// </summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class CanonMakernoteDescriptor : TagDescriptor<CanonMakernoteDirectory>
+    public sealed class CanonMakernoteDescriptor(CanonMakernoteDirectory directory)
+        : TagDescriptor<CanonMakernoteDirectory>(directory)
     {
-        public CanonMakernoteDescriptor(CanonMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -708,7 +702,6 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
         /// lib\Image\ExifTool\Canon.pm
         /// </remarks>
         /// <param name="val">value to convert</param>
-        [Pure]
         private static double DecodeCanonEv(int val)
         {
             var sign = 1;

@@ -1,7 +1,6 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-
-// TODO always read bytes in order which may assist memory read patterns
+using System.Buffers.Binary;
 
 namespace MetadataExtractor.IO
 {
@@ -17,21 +16,16 @@ namespace MetadataExtractor.IO
     /// <see cref="IsMotorolaByteOrder"/>.
     /// </remarks>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    public abstract class IndexedReader
+    public abstract class IndexedReader(bool isMotorolaByteOrder)
     {
-        protected IndexedReader(bool isMotorolaByteOrder)
-        {
-            IsMotorolaByteOrder = isMotorolaByteOrder;
-        }
-
         /// <summary>Get the byte order of this reader.</summary>
         /// <remarks>
         /// <list type="bullet">
-        ///   <item><c>true</c> for Motorola (or big) endianness (also known as network byte order), with MSB before LSB.</item>
-        ///   <item><c>false</c> for Intel (or little) endianness, with LSB before MSB.</item>
+        ///   <item><see langword="true"/> for Motorola (or big) endianness (also known as network byte order), with MSB before LSB.</item>
+        ///   <item><see langword="false"/> for Intel (or little) endianness, with LSB before MSB.</item>
         /// </list>
         /// </remarks>
-        public bool IsMotorolaByteOrder { get; }
+        public bool IsMotorolaByteOrder { get; } = isMotorolaByteOrder;
 
         public abstract IndexedReader WithByteOrder(bool isMotorolaByteOrder);
 
@@ -39,25 +33,34 @@ namespace MetadataExtractor.IO
 
         public abstract int ToUnshiftedOffset(int localOffset);
 
-        /// <summary>Gets the byte value at the specified byte <c>index</c>.</summary>
-        /// <remarks>
-        /// Implementations must validate <paramref name="index"/> by calling <see cref="ValidateIndex"/>.
-        /// </remarks>
-        /// <param name="index">The index from which to read the byte</param>
-        /// <returns>The read byte value</returns>
-        /// <exception cref="ArgumentException"><c>index</c> is negative</exception>
-        /// <exception cref="BufferBoundsException">if the requested byte is beyond the end of the underlying data source</exception>
-        /// <exception cref="System.IO.IOException">if the byte is unable to be read</exception>
-        public abstract byte GetByte(int index);
-
         /// <summary>Returns the required number of bytes from the specified index from the underlying source.</summary>
+        /// <remarks>Byte ordering is not governed by <see cref="IsMotorolaByteOrder"/>.</remarks>
         /// <param name="index">The index from which the bytes begins in the underlying source</param>
         /// <param name="count">The number of bytes to be returned</param>
         /// <returns>The requested bytes</returns>
         /// <exception cref="ArgumentException"><c>index</c> or <c>count</c> are negative</exception>
         /// <exception cref="BufferBoundsException">if the requested bytes extend beyond the end of the underlying data source</exception>
-        /// <exception cref="System.IO.IOException">if the byte is unable to be read</exception>
-        public abstract byte[] GetBytes(int index, int count);
+        /// <exception cref="IOException">if the byte is unable to be read</exception>
+        public byte[] GetBytes(int index, int count)
+        {
+            ValidateIndex(index, count);
+
+            var bytes = new byte[count];
+
+            GetBytes(index, bytes.AsSpan());
+
+            return bytes;
+        }
+
+        /// <summary>
+        /// Copies bytes from the underlying source into <paramref name="bytes"/>.
+        /// </summary>
+        /// <remarks>
+        /// Byte ordering is not governed by <see cref="IsMotorolaByteOrder"/>.
+        /// </remarks>
+        /// <param name="index">The index from which the bytes begins in the underlying source</param>
+        /// <param name="bytes">A span of bytes to copy to. The length of this span determines how many bytes will be copied.</param>
+        public abstract void GetBytes(int index, Span<byte> bytes);
 
         /// <summary>
         /// Ensures that the buffered bytes extend to cover the specified index. If not, an attempt is made
@@ -68,11 +71,8 @@ namespace MetadataExtractor.IO
         /// </remarks>
         /// <param name="index">the index from which the required bytes start</param>
         /// <param name="bytesRequested">the number of bytes which are required</param>
-        /// <exception cref="System.IO.IOException">if the stream ends before the required number of bytes are acquired</exception>
+        /// <exception cref="IOException">if the stream ends before the required number of bytes are acquired</exception>
         protected abstract void ValidateIndex(int index, int bytesRequested);
-
-        /// <exception cref="System.IO.IOException"/>
-        protected abstract bool IsValidIndex(int index, int bytesRequested);
 
         /// <summary>Returns the length of the data source in bytes.</summary>
         /// <remarks>
@@ -84,29 +84,49 @@ namespace MetadataExtractor.IO
         /// will have to read and buffer the entire data source in order to determine the length.
         /// </remarks>
         /// <value>the length of the data source, in bytes.</value>
-        /// <exception cref="System.IO.IOException"/>
+        /// <exception cref="IOException"/>
         public abstract long Length { get; }
 
         /// <summary>Gets whether a bit at a specific index is set or not.</summary>
         /// <param name="index">the number of bits at which to test</param>
         /// <returns>true if the bit is set, otherwise false</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public bool GetBit(int index)
         {
             var byteIndex = index / 8;
             var bitIndex = index % 8;
-            ValidateIndex(byteIndex, 1);
-            var b = GetByte(byteIndex);
-            return ((b >> bitIndex) & 1) == 1;
+
+            Span<byte> bytes = stackalloc byte[1];
+
+            GetBytes(byteIndex, bytes);
+
+            return ((bytes[0] >> bitIndex) & 1) == 1;
+        }
+
+        /// <summary>Gets the byte value at the specified byte <c>index</c>.</summary>
+        /// <remarks>
+        /// Implementations must validate <paramref name="index"/> by calling <see cref="ValidateIndex"/>.
+        /// </remarks>
+        /// <param name="index">The index from which to read the byte</param>
+        /// <returns>The read byte value</returns>
+        /// <exception cref="ArgumentException"><c>index</c> is negative</exception>
+        /// <exception cref="BufferBoundsException">if the requested byte is beyond the end of the underlying data source</exception>
+        /// <exception cref="IOException">if the byte is unable to be read</exception>
+        public byte GetByte(int index)
+        {
+            Span<byte> bytes = stackalloc byte[1];
+
+            GetBytes(index, bytes);
+
+            return bytes[0];
         }
 
         /// <summary>Returns a signed 8-bit int calculated from one byte of data at the specified index.</summary>
         /// <param name="index">position within the data buffer to read byte</param>
         /// <returns>the 8 bit signed byte value</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public sbyte GetSByte(int index)
         {
-            ValidateIndex(index, 1);
             return unchecked((sbyte)GetByte(index));
         }
 
@@ -115,175 +135,117 @@ namespace MetadataExtractor.IO
         /// <summary>Returns an unsigned 16-bit int calculated from two bytes of data at the specified index.</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the 16 bit int value, between 0x0000 and 0xFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public ushort GetUInt16(int index)
         {
-            ValidateIndex(index, 2);
-            if (IsMotorolaByteOrder)
-            {
-                // Motorola - MSB first
-                return (ushort)
-                    (GetByte(index    ) << 8 |
-                     GetByte(index + 1));
-            }
-            // Intel ordering - LSB first
-            return (ushort)
-                (GetByte(index + 1) << 8 |
-                 GetByte(index    ));
+            Span<byte> bytes = stackalloc byte[2];
+
+            GetBytes(index, bytes);
+
+            return IsMotorolaByteOrder
+                ? BinaryPrimitives.ReadUInt16BigEndian(bytes)
+                : BinaryPrimitives.ReadUInt16LittleEndian(bytes);
         }
 
         /// <summary>Returns a signed 16-bit int calculated from two bytes of data at the specified index (MSB, LSB).</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the 16 bit int value, between 0x0000 and 0xFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public short GetInt16(int index)
         {
-            ValidateIndex(index, 2);
-            if (IsMotorolaByteOrder)
-            {
-                // Motorola - MSB first
-                return (short)
-                    (GetByte(index    ) << 8 |
-                     GetByte(index + 1));
-            }
-            // Intel ordering - LSB first
-            return (short)
-                (GetByte(index + 1) << 8 |
-                 GetByte(index));
+            Span<byte> bytes = stackalloc byte[2];
+
+            GetBytes(index, bytes);
+
+            return IsMotorolaByteOrder
+                ? BinaryPrimitives.ReadInt16BigEndian(bytes)
+                : BinaryPrimitives.ReadInt16LittleEndian(bytes);
         }
 
         /// <summary>Get a 24-bit unsigned integer from the buffer, returning it as an int.</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the unsigned 24-bit int value as a long, between 0x00000000 and 0x00FFFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public int GetInt24(int index)
         {
-            ValidateIndex(index, 3);
+            Span<byte> bytes = stackalloc byte[3];
+
+            GetBytes(index, bytes);
+
             if (IsMotorolaByteOrder)
             {
-                // Motorola - MSB first (big endian)
                 return
-                    GetByte(index    ) << 16 |
-                    GetByte(index + 1)  << 8 |
-                    GetByte(index + 2);
+                    bytes[0] << 16 |
+                    bytes[1] << 8 |
+                    bytes[2];
             }
-            // Intel ordering - LSB first (little endian)
-            return
-                GetByte(index + 2) << 16 |
-                GetByte(index + 1) <<  8 |
-                GetByte(index    );
+            else
+            {
+                return
+                    bytes[2] << 16 |
+                    bytes[1] << 8 |
+                    bytes[0];
+            }
         }
 
         /// <summary>Get a 32-bit unsigned integer from the buffer, returning it as a long.</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the unsigned 32-bit int value as a long, between 0x00000000 and 0xFFFFFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public uint GetUInt32(int index)
         {
-            ValidateIndex(index, 4);
-            if (IsMotorolaByteOrder)
-            {
-                // Motorola - MSB first (big endian)
-                return (uint)
-                    (GetByte(index    ) << 24 |
-                     GetByte(index + 1) << 16 |
-                     GetByte(index + 2) <<  8 |
-                     GetByte(index + 3));
-            }
-            // Intel ordering - LSB first (little endian)
-            return (uint)
-                (GetByte(index + 3) << 24 |
-                 GetByte(index + 2) << 16 |
-                 GetByte(index + 1) <<  8 |
-                 GetByte(index    ));
+            Span<byte> bytes = stackalloc byte[4];
+
+            GetBytes(index, bytes);
+
+            return IsMotorolaByteOrder
+                ? BinaryPrimitives.ReadUInt32BigEndian(bytes)
+                : BinaryPrimitives.ReadUInt32LittleEndian(bytes);
         }
 
         /// <summary>Returns a signed 32-bit integer from four bytes of data at the specified index the buffer.</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the signed 32 bit int value, between 0x00000000 and 0xFFFFFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public int GetInt32(int index)
         {
-            ValidateIndex(index, 4);
-            if (IsMotorolaByteOrder)
-            {
-                // Motorola - MSB first (big endian)
-                return
-                    GetByte(index    ) << 24 |
-                    GetByte(index + 1) << 16 |
-                    GetByte(index + 2) <<  8 |
-                    GetByte(index + 3);
-            }
-            // Intel ordering - LSB first (little endian)
-            return
-                GetByte(index + 3) << 24 |
-                GetByte(index + 2) << 16 |
-                GetByte(index + 1) <<  8 |
-                GetByte(index    );
+            Span<byte> bytes = stackalloc byte[4];
+
+            GetBytes(index, bytes);
+
+            return IsMotorolaByteOrder
+                ? BinaryPrimitives.ReadInt32BigEndian(bytes)
+                : BinaryPrimitives.ReadInt32LittleEndian(bytes);
         }
 
         /// <summary>Get a signed 64-bit integer from the buffer.</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the 64 bit int value, between 0x0000000000000000 and 0xFFFFFFFFFFFFFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public long GetInt64(int index)
         {
-            ValidateIndex(index, 8);
-            if (IsMotorolaByteOrder)
-            {
-                // Motorola - MSB first
-                return
-                    (long)GetByte(index    ) << 56 |
-                    (long)GetByte(index + 1) << 48 |
-                    (long)GetByte(index + 2) << 40 |
-                    (long)GetByte(index + 3) << 32 |
-                    (long)GetByte(index + 4) << 24 |
-                    (long)GetByte(index + 5) << 16 |
-                    (long)GetByte(index + 6) <<  8 |
-                          GetByte(index + 7);
-            }
-            // Intel ordering - LSB first
-            return
-                (long)GetByte(index + 7) << 56 |
-                (long)GetByte(index + 6) << 48 |
-                (long)GetByte(index + 5) << 40 |
-                (long)GetByte(index + 4) << 32 |
-                (long)GetByte(index + 3) << 24 |
-                (long)GetByte(index + 2) << 16 |
-                (long)GetByte(index + 1) <<  8 |
-                      GetByte(index    );
+            Span<byte> bytes = stackalloc byte[8];
+
+            GetBytes(index, bytes);
+
+            return IsMotorolaByteOrder
+                ? BinaryPrimitives.ReadInt64BigEndian(bytes)
+                : BinaryPrimitives.ReadInt64LittleEndian(bytes);
         }
 
         /// <summary>Get an unsigned 64-bit integer from the buffer.</summary>
         /// <param name="index">position within the data buffer to read first byte</param>
         /// <returns>the 64 bit int value, between 0x0000000000000000 and 0xFFFFFFFFFFFFFFFF</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public ulong GetUInt64(int index)
         {
-            ValidateIndex(index, 8);
-            if (IsMotorolaByteOrder)
-            {
-                // Motorola - MSB first
-                return
-                    (ulong)GetByte(index    ) << 56 |
-                    (ulong)GetByte(index + 1) << 48 |
-                    (ulong)GetByte(index + 2) << 40 |
-                    (ulong)GetByte(index + 3) << 32 |
-                    (ulong)GetByte(index + 4) << 24 |
-                    (ulong)GetByte(index + 5) << 16 |
-                    (ulong)GetByte(index + 6) <<  8 |
-                          GetByte(index + 7);
-            }
-            // Intel ordering - LSB first
-            return
-                (ulong)GetByte(index + 7) << 56 |
-                (ulong)GetByte(index + 6) << 48 |
-                (ulong)GetByte(index + 5) << 40 |
-                (ulong)GetByte(index + 4) << 32 |
-                (ulong)GetByte(index + 3) << 24 |
-                (ulong)GetByte(index + 2) << 16 |
-                (ulong)GetByte(index + 1) <<  8 |
-                      GetByte(index    );
+            Span<byte> bytes = stackalloc byte[8];
+
+            GetBytes(index, bytes);
+
+            return IsMotorolaByteOrder
+                ? BinaryPrimitives.ReadUInt64BigEndian(bytes)
+                : BinaryPrimitives.ReadUInt64LittleEndian(bytes);
         }
 
 #pragma warning restore format
@@ -293,36 +255,85 @@ namespace MetadataExtractor.IO
         /// This particular fixed point encoding has one sign bit, 15 numerator bits and 16 denominator bits.
         /// </remarks>
         /// <returns>the floating point value</returns>
-        /// <exception cref="System.IO.IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
+        /// <exception cref="IOException">the buffer does not contain enough bytes to service the request, or index is negative</exception>
         public float GetS15Fixed16(int index)
         {
-            ValidateIndex(index, 4);
+            Span<byte> bytes = stackalloc byte[4];
+
+            GetBytes(index, bytes);
+
             if (IsMotorolaByteOrder)
             {
-                float res = GetByte(index) << 8 | GetByte(index + 1);
-                var d = GetByte(index + 2) << 8 | GetByte(index + 3);
+                float res = bytes[0] << 8 | bytes[1];
+                var d = bytes[2] << 8 | bytes[3];
                 return (float)(res + d / 65536.0);
             }
             else
             {
                 // this particular branch is untested
-                var d = GetByte(index + 1) << 8 | GetByte(index);
-                float res = GetByte(index + 3) << 8 | GetByte(index + 2);
+                var d = bytes[1] << 8 | bytes[0];
+                float res = bytes[3] << 8 | bytes[2];
                 return (float)(res + d / 65536.0);
             }
         }
 
-        /// <exception cref="System.IO.IOException"/>
-        public float GetFloat32(int index) => BitConverter.ToSingle(BitConverter.GetBytes(GetInt32(index)), 0);
+        /// <exception cref="IOException"/>
+        public float GetFloat32(int index)
+        {
+#if NETSTANDARD2_0
+            return BitConverter.ToSingle(BitConverter.GetBytes(GetInt32(index)), 0);
+#else
+            Span<byte> bytes = stackalloc byte[4];
 
-        /// <exception cref="System.IO.IOException"/>
-        public double GetDouble64(int index) => BitConverter.Int64BitsToDouble(GetInt64(index));
+            GetBytes(index, bytes);
 
-        /// <exception cref="System.IO.IOException"/>
+            if (IsMotorolaByteOrder)
+            {
+                bytes.Reverse();
+            }
+
+            return BitConverter.ToSingle(bytes);
+#endif
+        }
+
+        /// <exception cref="IOException"/>
+        public double GetDouble64(int index)
+        {
+#if NETSTANDARD2_0
+            return BitConverter.Int64BitsToDouble(GetInt64(index));
+#else
+            Span<byte> bytes = stackalloc byte[8];
+
+            GetBytes(index, bytes);
+
+            if (IsMotorolaByteOrder)
+            {
+                bytes.Reverse();
+            }
+
+            return BitConverter.ToDouble(bytes);
+#endif
+        }
+
+        /// <exception cref="IOException"/>
         public string GetString(int index, int bytesRequested, Encoding encoding)
         {
-            var bytes = GetBytes(index, bytesRequested);
-            return encoding.GetString(bytes, 0, bytes.Length);
+            if (bytesRequested < 0)
+                throw new ArgumentOutOfRangeException(nameof(bytesRequested), "Must be zero or greater.");
+
+            // This check is important on .NET Framework
+            if (bytesRequested is 0)
+            {
+                return "";
+            }
+
+            using var buffer = bytesRequested <= ScopedBuffer.MaxStackBufferSize
+                ? new ScopedBuffer(stackalloc byte[bytesRequested])
+                : new ScopedBuffer(bytesRequested);
+
+            GetBytes(index, buffer);
+
+            return encoding.GetString(buffer);
         }
 
         /// <summary>
@@ -336,12 +347,12 @@ namespace MetadataExtractor.IO
         /// </param>
         /// <param name="encoding">An optional string encoding. If none is provided, <see cref="Encoding.UTF8"/> is used.</param>
         /// <returns>The read <see cref="string"/></returns>
-        /// <exception cref="System.IO.IOException">The buffer does not contain enough bytes to satisfy this request.</exception>
+        /// <exception cref="IOException">The buffer does not contain enough bytes to satisfy this request.</exception>
         public string GetNullTerminatedString(int index, int maxLengthBytes, Encoding? encoding = null)
         {
             var bytes = GetNullTerminatedBytes(index, maxLengthBytes);
 
-            return (encoding ?? Encoding.UTF8).GetString(bytes, 0, bytes.Length);
+            return (encoding ?? Encoding.UTF8).GetString(bytes);
         }
 
         /// <summary>
@@ -355,7 +366,7 @@ namespace MetadataExtractor.IO
         /// </param>
         /// <param name="encoding">An optional string encoding to use when interpreting bytes.</param>
         /// <returns>The read <see cref="StringValue"/></returns>
-        /// <exception cref="System.IO.IOException">The buffer does not contain enough bytes to satisfy this request.</exception>
+        /// <exception cref="IOException">The buffer does not contain enough bytes to satisfy this request.</exception>
         public StringValue GetNullTerminatedStringValue(int index, int maxLengthBytes, Encoding? encoding = null)
         {
             var bytes = GetNullTerminatedBytes(index, maxLengthBytes);
@@ -372,7 +383,7 @@ namespace MetadataExtractor.IO
         /// the returned array will be <paramref name="maxLengthBytes"/> long.
         /// </param>
         /// <returns>The read byte array.</returns>
-        /// <exception cref="System.IO.IOException">The buffer does not contain enough bytes to satisfy this request.</exception>
+        /// <exception cref="IOException">The buffer does not contain enough bytes to satisfy this request.</exception>
         public byte[] GetNullTerminatedBytes(int index, int maxLengthBytes)
         {
             var buffer = GetBytes(index, maxLengthBytes);
@@ -382,6 +393,8 @@ namespace MetadataExtractor.IO
             while (length < buffer.Length && buffer[length] != 0)
                 length++;
 
+            if (length == 0)
+                return [];
             if (length == maxLengthBytes)
                 return buffer;
 

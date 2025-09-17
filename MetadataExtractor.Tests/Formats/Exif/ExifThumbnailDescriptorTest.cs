@@ -1,8 +1,6 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using MetadataExtractor.Formats.Exif;
-
-namespace MetadataExtractor.Tests.Formats.Exif
+namespace MetadataExtractor.Formats.Exif
 {
     /// <summary>Unit tests for <see cref="ExifThumbnailDescriptor"/>.</summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
@@ -11,7 +9,7 @@ namespace MetadataExtractor.Tests.Formats.Exif
         [Fact]
         public void GetYCbCrSubsamplingDescription()
         {
-            var directory = new ExifThumbnailDirectory();
+            var directory = new ExifThumbnailDirectory(exifStartOffset: 0);
             var descriptor = new ExifThumbnailDescriptor(directory);
 
             directory.Set(ExifDirectoryBase.TagYCbCrSubsampling, new[] { 2, 1 });

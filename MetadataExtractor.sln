@@ -9,9 +9,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		.gitattributes = .gitattributes
 		.gitignore = .gitignore
 		.gitmodules = .gitmodules
-		appveyor.yml = appveyor.yml
-		azure-pipelines.yml = azure-pipelines.yml
-		Build.ps1 = Build.ps1
 		CONTRIBUTING.md = CONTRIBUTING.md
 		Directory.Build.props = Directory.Build.props
 		Directory.Build.targets = Directory.Build.targets
@@ -66,6 +63,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Wiki", "Wiki", "{DD8398AB-E
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Specs", "Specs", "{1806EC0F-839C-45A4-9778-11A89CFD5C14}"
 	ProjectSection(SolutionItems) = preProject
+		wiki\docs\5116.DCT_Filter.pdf = wiki\docs\5116.DCT_Filter.pdf
 		wiki\docs\Adobe Photoshop File Format Specification.html = wiki\docs\Adobe Photoshop File Format Specification.html
 		wiki\docs\CIFFspecV1R03.pdf = wiki\docs\CIFFspecV1R03.pdf
 		wiki\docs\CIFFspecV1R04.pdf = wiki\docs\CIFFspecV1R04.pdf
@@ -81,6 +79,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Specs", "Specs", "{1806EC0F
 		wiki\docs\IPTC-IIMV3.PDF = wiki\docs\IPTC-IIMV3.PDF
 		wiki\docs\IPTC-IIMV4.1.pdf = wiki\docs\IPTC-IIMV4.1.pdf
 		wiki\docs\IPTC-IIMV4.2.pdf = wiki\docs\IPTC-IIMV4.2.pdf
+		wiki\docs\JFIF-1.02.pdf = wiki\docs\JFIF-1.02.pdf
 		wiki\docs\JPEG-itu-t81.pdf = wiki\docs\JPEG-itu-t81.pdf
 		wiki\docs\PCX File Format.html = wiki\docs\PCX File Format.html
 		wiki\docs\PCX File Format.txt = wiki\docs\PCX File Format.txt
@@ -101,7 +100,14 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Wiki (Images)", "Wiki (Imag
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MetadataExtractor.Samples", "MetadataExtractor.Samples\MetadataExtractor.Samples.csproj", "{F8B15C79-7D2A-44F2-9E8A-1D5127FE6D91}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConsoleApp1", "ConsoleApp1\ConsoleApp1.csproj", "{40C77443-5F55-4D55-B16B-28F45E49BBAC}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = ".github", ".github", "{2980D6CD-F063-461C-A8F6-AB90D505FA8C}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "workflows", "workflows", "{D75F7643-9F42-4A6B-A3FF-92443537CE9D}"
+	ProjectSection(SolutionItems) = preProject
+		.github\workflows\CI.yml = .github\workflows\CI.yml
+		.github\workflows\prerelease.yml = .github\workflows\prerelease.yml
+		.github\workflows\release.yml = .github\workflows\release.yml
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -167,17 +173,13 @@ Global
 		{F8B15C79-7D2A-44F2-9E8A-1D5127FE6D91}.Release|Any CPU.Build.0 = Release|Any CPU
 		{F8B15C79-7D2A-44F2-9E8A-1D5127FE6D91}.Release|x64.ActiveCfg = Release|Any CPU
 		{F8B15C79-7D2A-44F2-9E8A-1D5127FE6D91}.Release|x64.Build.0 = Release|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Debug|x64.Build.0 = Debug|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Release|Any CPU.Build.0 = Release|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Release|x64.ActiveCfg = Release|Any CPU
-		{40C77443-5F55-4D55-B16B-28F45E49BBAC}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{2980D6CD-F063-461C-A8F6-AB90D505FA8C} = {8CF154EA-6A2C-4BF4-B263-78758F834192}
+		{D75F7643-9F42-4A6B-A3FF-92443537CE9D} = {2980D6CD-F063-461C-A8F6-AB90D505FA8C}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {15F8CDD5-5EFF-4277-8559-5AA83D1353C8}

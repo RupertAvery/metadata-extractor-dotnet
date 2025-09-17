@@ -1,27 +1,21 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
+using System.Buffers.Binary;
 using System.IO.Compression;
-
 using MetadataExtractor.Formats.Exif;
-using MetadataExtractor.Formats.Icc;
 using MetadataExtractor.Formats.FileSystem;
+using MetadataExtractor.Formats.Icc;
 using MetadataExtractor.Formats.Iptc;
 using MetadataExtractor.Formats.Tiff;
 using MetadataExtractor.Formats.Xmp;
-
-#if NET35
-using DirectoryList = System.Collections.Generic.IList<MetadataExtractor.Directory>;
-#else
-using DirectoryList = System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory>;
-#endif
 
 namespace MetadataExtractor.Formats.Png
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
     public static class PngMetadataReader
     {
-        private static readonly HashSet<PngChunkType> _desiredChunkTypes = new()
-        {
+        private static readonly HashSet<PngChunkType> _desiredChunkTypes =
+        [
             PngChunkType.IHDR,
             PngChunkType.PLTE,
             PngChunkType.tRNS,
@@ -37,11 +31,11 @@ namespace MetadataExtractor.Formats.Png
             PngChunkType.pHYs,
             PngChunkType.sBIT,
             PngChunkType.eXIf
-        };
+        ];
 
         /// <exception cref="PngProcessingException"/>
         /// <exception cref="IOException"/>
-        public static DirectoryList ReadMetadata(string filePath)
+        public static IReadOnlyList<Directory> ReadMetadata(string filePath)
         {
             var directories = new List<Directory>();
 
@@ -55,7 +49,7 @@ namespace MetadataExtractor.Formats.Png
 
         /// <exception cref="PngProcessingException"/>
         /// <exception cref="IOException"/>
-        public static DirectoryList ReadMetadata(Stream stream)
+        public static IReadOnlyList<Directory> ReadMetadata(Stream stream)
         {
             List<Directory>? directories = null;
 
@@ -90,7 +84,6 @@ namespace MetadataExtractor.Formats.Png
         /// For more guidance: http://www.w3.org/TR/PNG-Decoders.html#D.Text-chunk-processing
         /// </summary>
         private static readonly Encoding _latin1Encoding = Encoding.GetEncoding("ISO-8859-1");
-        private static readonly Encoding _utf8Encoding = Encoding.UTF8;
 
         /// <exception cref="PngProcessingException"/>
         /// <exception cref="IOException"/>
@@ -147,14 +140,14 @@ namespace MetadataExtractor.Formats.Png
             }
             else if (chunkType == PngChunkType.gAMA)
             {
-                var gammaInt = ByteConvert.ToInt32BigEndian(bytes);
+                var gammaInt = BinaryPrimitives.ReadInt32BigEndian(bytes);
                 var directory = new PngDirectory(PngChunkType.gAMA);
                 directory.Set(PngDirectory.TagGamma, gammaInt / 100000.0);
                 yield return directory;
             }
             else if (chunkType == PngChunkType.iCCP)
             {
-                var reader = new SequentialByteArrayReader(bytes);
+                var reader = new BufferReader(bytes, isBigEndian: true);
                 var profileName = reader.GetNullTerminatedStringValue(maxLengthBytes: 79);
                 var directory = new PngDirectory(PngChunkType.iCCP);
                 directory.Set(PngDirectory.TagIccProfileName, profileName);
@@ -177,7 +170,8 @@ namespace MetadataExtractor.Formats.Png
                     try
                     {
                         using var inflaterStream = new DeflateStream(new MemoryStream(compressedProfile), CompressionMode.Decompress);
-                        iccDirectory = new IccReader().Extract(new IndexedCapturingReader(inflaterStream));
+                        using var iccReader = new IndexedCapturingReader(inflaterStream);
+                        iccDirectory = new IccReader().Extract(iccReader);
                         iccDirectory.Parent = directory;
                     }
                     catch (Exception e)
@@ -185,10 +179,10 @@ namespace MetadataExtractor.Formats.Png
                         ex = e;
                     }
 
-                    if (iccDirectory != null)
+                    if (iccDirectory is not null)
                         yield return iccDirectory;
-                    else if (ex != null)
-                        directory.AddError($"Exception decompressing {nameof(PngChunkType.iCCP)} chunk: {ex.Message}");
+                    else if (ex is not null)
+                        directory.AddError($"Exception decompressing PNG {nameof(PngChunkType.iCCP)} chunk: {ex.Message}");
                 }
                 else
                 {
@@ -204,7 +198,7 @@ namespace MetadataExtractor.Formats.Png
             }
             else if (chunkType == PngChunkType.tEXt)
             {
-                var reader = new SequentialByteArrayReader(bytes);
+                var reader = new BufferReader(bytes, isBigEndian: true);
                 var keyword = reader.GetNullTerminatedStringValue(maxLengthBytes: 79).ToString(_latin1Encoding);
                 var bytesLeft = bytes.Length - keyword.Length - 1;
                 var value = reader.GetNullTerminatedStringValue(bytesLeft, _latin1Encoding);
@@ -216,7 +210,7 @@ namespace MetadataExtractor.Formats.Png
             }
             else if (chunkType == PngChunkType.zTXt)
             {
-                var reader = new SequentialByteArrayReader(bytes);
+                var reader = new BufferReader(bytes, isBigEndian: true);
                 var keyword = reader.GetNullTerminatedStringValue(maxLengthBytes: 79).ToString(_latin1Encoding);
                 var compressionMethod = reader.GetSByte();
 
@@ -227,7 +221,7 @@ namespace MetadataExtractor.Formats.Png
                     if (!TryDeflate(bytes, bytesLeft, out textBytes, out string? errorMessage))
                     {
                         var directory = new PngDirectory(PngChunkType.zTXt);
-                        directory.AddError($"Exception decompressing {nameof(PngChunkType.zTXt)} chunk with keyword \"{keyword}\": {errorMessage}");
+                        directory.AddError($"Exception decompressing PNG {nameof(PngChunkType.zTXt)} chunk with keyword \"{keyword}\": {errorMessage}");
                         yield return directory;
                     }
                 }
@@ -238,7 +232,7 @@ namespace MetadataExtractor.Formats.Png
                     yield return directory;
                 }
 
-                if (textBytes != null)
+                if (textBytes is not null)
                 {
                     foreach (var directory in ProcessTextChunk(keyword, textBytes))
                     {
@@ -248,9 +242,9 @@ namespace MetadataExtractor.Formats.Png
             }
             else if (chunkType == PngChunkType.iTXt)
             {
-                var reader = new SequentialByteArrayReader(bytes);
+                var reader = new BufferReader(bytes, isBigEndian: true);
                 var keywordStringValue = reader.GetNullTerminatedStringValue(maxLengthBytes: 79);
-                var keyword = keywordStringValue.ToString(_utf8Encoding);
+                var keyword = keywordStringValue.ToString(Encoding.UTF8);
                 var compressionFlag = reader.GetSByte();
                 var compressionMethod = reader.GetSByte();
 
@@ -270,10 +264,12 @@ namespace MetadataExtractor.Formats.Png
                 {
                     if (compressionMethod == 0)
                     {
-                        if (!TryDeflate(bytes, bytesLeft, out textBytes, out string? errorMessage))
+                        reader.Skip(2); // Skip over the zlib header bytes (78 9C)
+                        bytesLeft -= 2;
+                        if (!TryDeflate(reader.GetBytes(bytesLeft), bytesLeft, out textBytes, out string? errorMessage))
                         {
                             var directory = new PngDirectory(PngChunkType.iTXt);
-                            directory.AddError($"Exception decompressing {nameof(PngChunkType.iTXt)} chunk with keyword \"{keyword}\": {errorMessage}");
+                            directory.AddError($"Exception decompressing PNG {nameof(PngChunkType.iTXt)} chunk with keyword \"{keyword}\": {errorMessage}");
                             yield return directory;
                         }
                     }
@@ -291,7 +287,7 @@ namespace MetadataExtractor.Formats.Png
                     yield return directory;
                 }
 
-                if (textBytes != null)
+                if (textBytes is not null)
                 {
                     foreach (var directory in ProcessTextChunk(keyword, textBytes))
                     {
@@ -301,36 +297,56 @@ namespace MetadataExtractor.Formats.Png
             }
             else if (chunkType == PngChunkType.tIME)
             {
-                var reader = new SequentialByteArrayReader(bytes);
-                var year = reader.GetUInt16();
-                var month = reader.GetByte();
-                int day = reader.GetByte();
-                int hour = reader.GetByte();
-                int minute = reader.GetByte();
-                int second = reader.GetByte();
                 var directory = new PngDirectory(PngChunkType.tIME);
-                if (DateUtil.IsValidDate(year, month, day) && DateUtil.IsValidTime(hour, minute, second))
+
+                if (bytes.Length < 2 + 1 + 1 + 1 + 1 + 1)
                 {
-                    var time = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified);
-                    directory.Set(PngDirectory.TagLastModificationTime, time);
+                    directory.AddError("Insufficient bytes for PNG tIME chunk.");
                 }
                 else
                 {
-                    directory.AddError($"PNG tIME data describes an invalid date/time: year={year} month={month} day={day} hour={hour} minute={minute} second={second}");
+                    var reader = new BufferReader(bytes, isBigEndian: true);
+
+                    var year = reader.GetUInt16();
+                    var month = reader.GetByte();
+                    int day = reader.GetByte();
+                    int hour = reader.GetByte();
+                    int minute = reader.GetByte();
+                    int second = reader.GetByte();
+
+                    if (DateUtil.IsValidDate(year, month, day) && DateUtil.IsValidTime(hour, minute, second))
+                    {
+                        var time = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified);
+                        directory.Set(PngDirectory.TagLastModificationTime, time);
+                    }
+                    else
+                    {
+                        directory.AddError($"PNG tIME data describes an invalid date/time: year={year} month={month} day={day} hour={hour} minute={minute} second={second}");
+                    }
+                    yield return directory;
                 }
-                yield return directory;
             }
             else if (chunkType == PngChunkType.pHYs)
             {
-                var reader = new SequentialByteArrayReader(bytes);
-                var pixelsPerUnitX = reader.GetInt32();
-                var pixelsPerUnitY = reader.GetInt32();
-                var unitSpecifier = reader.GetSByte();
                 var directory = new PngDirectory(PngChunkType.pHYs);
-                directory.Set(PngDirectory.TagPixelsPerUnitX, pixelsPerUnitX);
-                directory.Set(PngDirectory.TagPixelsPerUnitY, pixelsPerUnitY);
-                directory.Set(PngDirectory.TagUnitSpecifier, unitSpecifier);
-                yield return directory;
+
+                if (bytes.Length < 4 + 4 + 1)
+                {
+                    directory.AddError("Insufficient bytes for PNG pHYs chunk.");
+                }
+                else
+                {
+                    var reader = new BufferReader(bytes, isBigEndian: true);
+
+                    var pixelsPerUnitX = reader.GetInt32();
+                    var pixelsPerUnitY = reader.GetInt32();
+                    var unitSpecifier = reader.GetSByte();
+
+                    directory.Set(PngDirectory.TagPixelsPerUnitX, pixelsPerUnitX);
+                    directory.Set(PngDirectory.TagPixelsPerUnitY, pixelsPerUnitY);
+                    directory.Set(PngDirectory.TagUnitSpecifier, unitSpecifier);
+                    yield return directory;
+                }
             }
             else if (chunkType.Equals(PngChunkType.sBIT))
             {
@@ -345,7 +361,7 @@ namespace MetadataExtractor.Formats.Png
                 {
                     TiffReader.ProcessTiff(
                         new ByteArrayReader(bytes),
-                        new ExifTiffHandler(directories));
+                        new ExifTiffHandler(directories, exifStartOffset: 0));
                 }
                 catch (Exception ex)
                 {
@@ -379,7 +395,7 @@ namespace MetadataExtractor.Formats.Png
                         yield return ReadTextDirectory(keyword, textBytes, chunkType);
                     }
                 }
-                else if (keyword == "Raw profile type exif" || keyword == "Raw profile type APP1")
+                else if (keyword is "Raw profile type exif" or "Raw profile type APP1")
                 {
                     if (TryProcessRawProfile(out _))
                     {
@@ -387,7 +403,7 @@ namespace MetadataExtractor.Formats.Png
                         if (ExifReader.StartsWithJpegExifPreamble(textBytes))
                             offset = ExifReader.JpegSegmentPreambleLength;
 
-                        foreach (var exifDirectory in new ExifReader().Extract(new ByteArrayReader(textBytes, offset)))
+                        foreach (var exifDirectory in new ExifReader().Extract(new ByteArrayReader(textBytes, offset), exifStartOffset: 0))
                             yield return exifDirectory;
                     }
                     else
@@ -395,7 +411,7 @@ namespace MetadataExtractor.Formats.Png
                         yield return ReadTextDirectory(keyword, textBytes, chunkType);
                     }
                 }
-                else if (keyword == "Raw profile type icc" || keyword == "Raw profile type icm")
+                else if (keyword is "Raw profile type icc" or "Raw profile type icm")
                 {
                     if (TryProcessRawProfile(out _))
                     {
@@ -440,7 +456,7 @@ namespace MetadataExtractor.Formats.Png
 
                     if (pngChunkType == PngChunkType.iTXt)
                     {
-                        encoding = _utf8Encoding;
+                        encoding = Encoding.UTF8;
                     }
 
                     var textPairs = new[] { new KeyValuePair(keyword, new StringValue(textBytes, encoding)) };
@@ -592,14 +608,7 @@ namespace MetadataExtractor.Formats.Png
             {
                 var ms = new MemoryStream();
 
-#if !NET35
                 inflaterStream.CopyTo(ms);
-#else
-                var buffer = new byte[1024];
-                int count;
-                while ((count = inflaterStream.Read(buffer, 0, 256)) > 0)
-                    ms.Write(buffer, 0, count);
-#endif
 
                 textBytes = ms.ToArray();
             }

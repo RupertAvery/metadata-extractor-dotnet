@@ -1,8 +1,6 @@
 ﻿// Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using MetadataExtractor.Formats.Jpeg;
-
-namespace MetadataExtractor.Tests.Formats.Jpeg
+namespace MetadataExtractor.Formats.Jpeg
 {
     /// <summary>Unit tests for <see cref="HuffmanTablesDirectory"/>.</summary>
     /// <author>Nadahar</author>
@@ -43,14 +41,14 @@ namespace MetadataExtractor.Tests.Formats.Jpeg
             _directory.AddTable(new HuffmanTable(
                 HuffmanTableClass.AC,
                 0,
-                HuffmanTablesDirectory.TypicalChrominanceAcLengths,
-                HuffmanTablesDirectory.TypicalChrominanceAcValues
+                HuffmanTablesDirectory.TypicalChrominanceAcLengths.ToArray(),
+                HuffmanTablesDirectory.TypicalChrominanceAcValues.ToArray()
             ));
             _directory.AddTable(new HuffmanTable(
                 HuffmanTableClass.DC,
                 0,
-                HuffmanTablesDirectory.TypicalLuminanceDcLengths,
-                HuffmanTablesDirectory.TypicalLuminanceDcValues
+                HuffmanTablesDirectory.TypicalLuminanceDcLengths.ToArray(),
+                HuffmanTablesDirectory.TypicalLuminanceDcValues.ToArray()
             ));
 
             Assert.True(_directory.GetTable(0).IsTypical());

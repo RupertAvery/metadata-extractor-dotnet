@@ -12,7 +12,6 @@ namespace MetadataExtractor.Formats.Jpeg
     /// </list>
     /// </remarks>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "UnusedMember.Global")]
     public enum JpegSegmentType : byte
     {
         /// <summary>For temporary use in arithmetic coding.</summary>
@@ -222,12 +221,11 @@ namespace MetadataExtractor.Formats.Jpeg
         }
 
         /// <summary>Gets JPEG segment types that might contain metadata.</summary>
-#if NET35
-        public static IEnumerable<JpegSegmentType> CanContainMetadataTypes { get; }
+#if NET5_0_OR_GREATER
+        public static IReadOnlyList<JpegSegmentType> CanContainMetadataTypes { get; } = Enum.GetValues<JpegSegmentType>().Where(type => type.CanContainMetadata()).ToList();
 #else
-        public static IReadOnlyList<JpegSegmentType> CanContainMetadataTypes { get; }
+        public static IReadOnlyList<JpegSegmentType> CanContainMetadataTypes { get; } = Enum.GetValues(typeof(JpegSegmentType)).Cast<JpegSegmentType>().Where(type => type.CanContainMetadata()).ToList();
 #endif
-            = Enum.GetValues(typeof(JpegSegmentType)).Cast<JpegSegmentType>().Where(type => type.CanContainMetadata()).ToList();
 
         /// <summary>Gets whether this JPEG segment type's marker is followed by a length indicator.</summary>
         public static bool ContainsPayload(this JpegSegmentType type)

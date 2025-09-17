@@ -3,7 +3,6 @@
 namespace MetadataExtractor.Formats.Tga
 {
     /// <author>Dmitry Shechtman</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class TgaHeaderDirectory : Directory
     {
         public const int TagIdLength = 1;
@@ -24,7 +23,7 @@ namespace MetadataExtractor.Formats.Tga
         public const int TagColormap = 16;
 
         private static readonly string[] _tagNames =
-        {
+        [
             "Image ID Length",
             "Data Type",
             "Color Map Type",
@@ -41,7 +40,7 @@ namespace MetadataExtractor.Formats.Tga
             "Vertical Order",
             "Image ID",
             "Color Map"
-        };
+        ];
 
         public TgaHeaderDirectory() : base(null)
         {
@@ -55,7 +54,7 @@ namespace MetadataExtractor.Formats.Tga
             tagName = tagType > 0 && tagType <= _tagNames.Length
                 ? _tagNames[tagType - 1]
                 : null;
-            return tagName != null;
+            return tagName is not null;
         }
     }
 }

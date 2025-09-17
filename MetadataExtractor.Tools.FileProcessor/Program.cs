@@ -14,8 +14,6 @@ using MetadataExtractor.Formats.Xmp;
 
 namespace MetadataExtractor.Tools.FileProcessor
 {
-    // TODO port UnknownTagHandler
-
     internal static class Program
     {
         private static int Main(string[] args)
@@ -31,8 +29,8 @@ namespace MetadataExtractor.Tools.FileProcessor
             CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
             CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 #endif
-            return ProcessRecursively(args);
-//            return ProcessFileList(args);
+            //return ProcessRecursively(args);
+            return ProcessFileList(args);
         }
 
         /// <summary>An application entry point.</summary>
@@ -90,7 +88,7 @@ namespace MetadataExtractor.Tools.FileProcessor
                 }
 
                 if (!markdownFormat)
-                    Console.Out.WriteLine("Processed {0:#,##0.##} MB file in {1:#,##0.##} ms\n", new FileInfo(filePath).Length/(1024d*1024), stopwatch.Elapsed.TotalMilliseconds);
+                    Console.Out.WriteLine("Processed {0:#,##0.##} MB file in {1:#,##0.##} ms\n", new FileInfo(filePath).Length / (1024d * 1024), stopwatch.Elapsed.TotalMilliseconds);
 
                 if (markdownFormat)
                 {
@@ -125,7 +123,7 @@ namespace MetadataExtractor.Tools.FileProcessor
 
                             // truncate the description if it's too long
                             if (description is { Length: > 1024 })
-                                description = description[..1024] + "...";
+                                description = description.Substring(0, 1024) + "...";
                         }
                         catch (Exception e)
                         {
@@ -191,11 +189,11 @@ namespace MetadataExtractor.Tools.FileProcessor
                     // If "--markdown" is specified, write a summary table in markdown format
                     fileHandler = new MarkdownTableOutputHandler();
                 }
-//                else if (arg == "--unknown")
-//                {
-//                    // If "--unknown" is specified, write CSV tallying unknown tag counts
-//                    fileHandler = new UnknownTagHandler();
-//                }
+                else if (arg == "--unknown")
+                {
+                    // If "--unknown" is specified, write CSV tallying unknown tag counts
+                    fileHandler = new UnknownTagHandler();
+                }
                 else if (arg == "--log-file")
                 {
                     if (i == args.Length - 1)
@@ -224,8 +222,7 @@ namespace MetadataExtractor.Tools.FileProcessor
                 return 1;
             }
 
-            if (fileHandler is null)
-                fileHandler = new BasicFileHandler();
+            fileHandler ??= new BasicFileHandler();
 
             var stopwatch = Stopwatch.StartNew();
 

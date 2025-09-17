@@ -6,13 +6,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// Provides human-readable string representations of tag values stored in a <see cref="OlympusMakernoteDirectory"/>.
     /// </summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class OlympusMakernoteDescriptor : TagDescriptor<OlympusMakernoteDirectory>
+    public sealed class OlympusMakernoteDescriptor(OlympusMakernoteDirectory directory)
+        : TagDescriptor<OlympusMakernoteDirectory>(directory)
     {
-        public OlympusMakernoteDescriptor(OlympusMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
 
         // TODO extend support for some offset-encoded byte[] tags: http://www.ozhiker.com/electronics/pjmt/jpeg_info/olympus_mn.html
         public override string? GetDescription(int tagType)
@@ -475,7 +471,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (Directory.GetObject(OlympusMakernoteDirectory.TagColourMatrix) is not short[] values)
                 return null;
 
-            return string.Join(" ", values.Select(b => b.ToString()).ToArray());
+            return string.Join(" ", values);
         }
 
         public string? GetWbModeDescription()
@@ -483,34 +479,21 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (Directory.GetObject(OlympusMakernoteDirectory.TagWbMode) is not short[] values)
                 return null;
 
-            switch ($"{values[0]} {values[1]}".Trim())
+            return ((int)values[0], (int)values[1]) switch
             {
-                case "1":
-                case "1 0":
-                    return "Auto";
-                case "1 2":
-                    return "Auto (2)";
-                case "1 4":
-                    return "Auto (4)";
-                case "2 2":
-                    return "3000 Kelvin";
-                case "2 3":
-                    return "3700 Kelvin";
-                case "2 4":
-                    return "4000 Kelvin";
-                case "2 5":
-                    return "4500 Kelvin";
-                case "2 6":
-                    return "5500 Kelvin";
-                case "2 7":
-                    return "6500 Kelvin";
-                case "2 8":
-                    return "7500 Kelvin";
-                case "3 0":
-                    return "One-touch";
-                default:
-                    return $"Unknown ({values[0]} {values[1]})";
-            }
+                (1, 0) => "Auto",
+                (1, 2) => "Auto (2)",
+                (1, 4) => "Auto (4)",
+                (2, 2) => "3000 Kelvin",
+                (2, 3) => "3700 Kelvin",
+                (2, 4) => "4000 Kelvin",
+                (2, 5) => "4500 Kelvin",
+                (2, 6) => "5500 Kelvin",
+                (2, 7) => "6500 Kelvin",
+                (2, 8) => "7500 Kelvin",
+                (3, 0) => "One-touch",
+                _ => $"Unknown ({values[0]} {values[1]})",
+            };
         }
 
         public string? GetRedBalanceDescription()
@@ -591,7 +574,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (bytes is null)
                 return null;
 
-            return Encoding.UTF8.GetString(bytes, 0, bytes.Length);
+            return Encoding.UTF8.GetString(bytes);
         }
 
         public string? GetOneTouchWbDescription()
@@ -636,7 +619,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
         {
             var cameratype = Directory.GetString(OlympusMakernoteDirectory.TagCameraType);
 
-            if (cameratype != null)
+            if (cameratype is not null)
             {
                 if (!Directory.TryGetInt32(OlympusMakernoteDirectory.TagJpegQuality, out int value))
                     return null;

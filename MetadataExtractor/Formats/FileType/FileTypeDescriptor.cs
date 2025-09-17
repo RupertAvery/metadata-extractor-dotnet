@@ -3,12 +3,8 @@
 namespace MetadataExtractor.Formats.FileType
 {
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public class FileTypeDescriptor : TagDescriptor<FileTypeDirectory>
+    public class FileTypeDescriptor(FileTypeDirectory directory)
+        : TagDescriptor<FileTypeDirectory>(directory)
     {
-        public FileTypeDescriptor(FileTypeDirectory directory)
-            : base(directory)
-        {
-        }
     }
 }

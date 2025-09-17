@@ -36,20 +36,20 @@ namespace MetadataExtractor.Tools.FileProcessor
                 var subIfdDir = directories.OfType<ExifSubIfdDirectory>().FirstOrDefault();
                 var thumbDir = directories.OfType<ExifThumbnailDirectory>().FirstOrDefault();
 
-                if (ifd0Dir != null)
+                if (ifd0Dir is not null)
                 {
                     Manufacturer = ifd0Dir.GetDescription(ExifDirectoryBase.TagMake);
                     Model = ifd0Dir.GetDescription(ExifDirectoryBase.TagModel);
                 }
 
                 var hasMakernoteData = false;
-                if (subIfdDir != null)
+                if (subIfdDir is not null)
                 {
                     ExifVersion = subIfdDir.GetDescription(ExifDirectoryBase.TagExifVersion);
                     hasMakernoteData = subIfdDir.ContainsTag(ExifDirectoryBase.TagMakernote);
                 }
 
-                if (thumbDir != null)
+                if (thumbDir is not null)
                 {
                     Thumbnail = thumbDir.TryGetInt32(ExifDirectoryBase.TagImageWidth, out int width) &&
                                 thumbDir.TryGetInt32(ExifDirectoryBase.TagImageHeight, out int height)
@@ -133,7 +133,7 @@ namespace MetadataExtractor.Tools.FileProcessor
                     var urlEncodedFileName = Uri.EscapeDataString(fileName).Replace("%20", "+");
 
                     writer.WriteLine(
-                        "[{0}](https://raw.githubusercontent.com/drewnoakes/metadata-extractor-images/master/{1}/{2})|{3}|{4}|{5}|{6}|{7}|{8}|[metadata](https://raw.githubusercontent.com/drewnoakes/metadata-extractor-images/master/{9}/metadata/{10}.txt)",
+                        "[{0}](https://github.com/drewnoakes/metadata-extractor-images/raw/main/{1}/{2})|{3}|{4}|{5}|{6}|{7}|{8}|[Java](https://github.com/drewnoakes/metadata-extractor-images/raw/main/{9}/metadata/java/{10}.txt) [.NET](https://github.com/drewnoakes/metadata-extractor-images/raw/main/{9}/metadata/dotnet/{10}.txt)",
                         fileName,
                         row.RelativePath,
                         urlEncodedFileName,

@@ -14,14 +14,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// </remarks>
     /// <author>Drew Noakes https://drewnoakes.com</author>
     /// <author>Philipp Sandhaus</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class PanasonicMakernoteDescriptor : TagDescriptor<PanasonicMakernoteDirectory>
+    public sealed class PanasonicMakernoteDescriptor(PanasonicMakernoteDirectory directory)
+        : TagDescriptor<PanasonicMakernoteDirectory>(directory)
     {
-        public PanasonicMakernoteDescriptor(PanasonicMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch
@@ -172,29 +167,25 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (values is null)
                 return null;
 
-            IndexedReader reader = new ByteArrayReader(values);
-
-            try
-            {
-                int val1 = reader.GetUInt16(0);
-                int val2 = reader.GetUInt16(2);
-                if (val1 == -1 && val2 == 1)
-                    return "Slim Low";
-                if (val1 == -3 && val2 == 2)
-                    return "Slim High";
-                if (val1 == 0 && val2 == 0)
-                    return "Off";
-                if (val1 == 1 && val2 == 1)
-                    return "Stretch Low";
-                if (val1 == 3 && val2 == 2)
-                    return "Stretch High";
-
-                return "Unknown (" + val1 + " " + val2 + ")";
-            }
-            catch (IOException)
+            if (values.Length < 2 + 2)
             {
                 return null;
             }
+
+            var reader = new BufferReader(values, isBigEndian: true);
+
+            int val1 = reader.GetUInt16(0);
+            int val2 = reader.GetUInt16(2);
+
+            return (val1, val2) switch
+            {
+                (-1, 1) => "Slim Low",
+                (-3, 2) => "Slim High",
+                (0, 0) => "Off",
+                (1, 1) => "Stretch Low",
+                (3, 2) => "Stretch High",
+                _ => $"Unknown ({val1} {val2})"
+            };
         }
 
         public string? GetIntelligentExposureDescription()
@@ -260,7 +251,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (bytes is null)
                 return null;
 
-            return string.Join(".", bytes.Select(b => b.ToString()).ToArray());
+            return string.Join(".", bytes);
         }
 
         public string? GetIntelligentDRangeDescription()
@@ -434,7 +425,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
         {
             if (!Directory.TryGetInt32(PanasonicMakernoteDirectory.TagUptime, out int value))
                 return null;
-            return $"{(value / 100f):0.0##}" + " s";
+            return $"{value / 100f:0.0##}" + " s";
         }
 
         public string? GetBurstModeDescription()
@@ -532,22 +523,17 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             if (faces is null)
                 return null;
 
-            var description = string.Join(Environment.NewLine,
-                faces.Select((f, i) => $"Face {i + 1}: {f}")
-#if NET35
-                .ToArray()
-#endif
-                );
+            var description = string.Join(Environment.NewLine, faces.Select((f, i) => $"Face {i + 1}: {f}"));
 
             return description.Length == 0 ? null : description;
         }
 
         private static readonly string?[] _sceneModes =
-        {
+        [
             "Normal", "Portrait", "Scenery", "Sports", "Night Portrait", "Program", "Aperture Priority", "Shutter Priority", "Macro", "Spot", "Manual", "Movie Preview", "Panning", "Simple", "Color Effects",
             "Self Portrait", "Economy", "Fireworks", "Party", "Snow", "Night Scenery", "Food", "Baby", "Soft Skin", "Candlelight", "Starry Night", "High Sensitivity", "Panorama Assist", "Underwater", "Beach",
             "Aerial Photo", "Sunset", "Pet", "Intelligent ISO", "Clipboard", "High Speed Continuous Shooting", "Intelligent Auto", null, "Multi-aspect", null, "Transform", "Flash Burst", "Pin Hole", "Film Grain", "My Color", "Photo Frame", null, null, null, null, "HDR"
-        };
+        ];
 
         public string? GetRecordModeDescription()
         {
@@ -575,7 +561,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
             {
                 case 0:
                 {
-                    return (value[1]) switch
+                    return value[1] switch
                     {
                         1 => "Spot Mode On",
                         16 => "Spot Mode Off",
@@ -584,7 +570,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
                 }
                 case 1:
                 {
-                    return (value[1]) switch
+                    return value[1] switch
                     {
                         0 => "Spot Focusing",
                         1 => "5-area",
@@ -593,7 +579,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
                 }
                 case 16:
                 {
-                    return (value[1]) switch
+                    return value[1] switch
                     {
                         0 => "1-area",
                         16 => "1-area (high speed)",
@@ -602,7 +588,7 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
                 }
                 case 32:
                 {
-                    return (value[1]) switch
+                    return value[1] switch
                     {
                         0 => "Auto or Face Detect",
                         1 => "3-area (left)",

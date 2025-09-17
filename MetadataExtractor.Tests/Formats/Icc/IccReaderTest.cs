@@ -1,9 +1,8 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-using MetadataExtractor.Formats.Icc;
 using MetadataExtractor.Formats.Jpeg;
 
-namespace MetadataExtractor.Tests.Formats.Icc
+namespace MetadataExtractor.Formats.Icc
 {
     /// <summary>Unit tests for <see cref="IccReader"/>.</summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
@@ -27,7 +26,7 @@ namespace MetadataExtractor.Tests.Formats.Icc
         public void ReadJpegSegments_InvalidData()
         {
             var app2 = new JpegSegment(JpegSegmentType.App2, TestDataUtil.GetBytes("Data/iccDataInvalid1.jpg.app2"), offset: 0);
-            var directory = new IccReader().ReadJpegSegments(new[] { app2 });
+            var directory = new IccReader().ReadJpegSegments([app2]);
             Assert.NotNull(directory);
             Assert.True(directory.Single().HasError);
         }

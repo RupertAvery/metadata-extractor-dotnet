@@ -4,14 +4,9 @@ namespace MetadataExtractor.Formats.Icc
 {
     /// <author>Yuri Binev</author>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public class IccDescriptor : TagDescriptor<IccDirectory>
+    public class IccDescriptor(IccDirectory directory)
+        : TagDescriptor<IccDirectory>(directory)
     {
-        public IccDescriptor(IccDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             switch (tagType)
@@ -53,7 +48,7 @@ namespace MetadataExtractor.Formats.Icc
                 if (bytes is null)
                     return Directory.GetString(tagType);
 
-                var reader = new ByteArrayReader(bytes);
+                var reader = new BufferReader(bytes, isBigEndian: true);
 
                 var iccTagType = (IccTagType)reader.GetInt32(0);
 
@@ -61,22 +56,26 @@ namespace MetadataExtractor.Formats.Icc
                 {
                     case IccTagType.Text:
                     {
-#if !NETSTANDARD1_3
+                        Span<byte> textBytes = bytes.AsSpan(start: 8, length: bytes.Length - 8 - 1);
+
                         try
                         {
-                            return Encoding.ASCII.GetString(bytes, 8, bytes.Length - 8 - 1);
+                            return Encoding.ASCII.GetString(textBytes);
                         }
                         catch
-#endif
                         {
-                            return Encoding.UTF8.GetString(bytes, 8, bytes.Length - 8 - 1);
+                            return Encoding.UTF8.GetString(textBytes);
                         }
                     }
 
                     case IccTagType.Desc:
                     {
                         var stringLength = reader.GetInt32(8);
-                        return Encoding.UTF8.GetString(bytes, 12, stringLength - 1);
+
+                        if (stringLength < 0 || stringLength > bytes.Length - 12)
+                            return null;
+
+                        return Encoding.UTF8.GetString(bytes, index: 12, count: stringLength - 1);
                     }
 
                     case IccTagType.Sig:
@@ -173,7 +172,8 @@ namespace MetadataExtractor.Formats.Icc
                         {
                             if (i != 0)
                                 res.Append(", ");
-                            res.Append(FormatDoubleAsString(reader.GetUInt16(12 + i * 2) / 65535.0, 7, false));
+                            double value = reader.GetUInt16(12 + i * 2) / 65535.0;
+                            res.AppendFormat("{0:0.0######}", value);
                         }
                         return res.ToString();
                     }
@@ -191,28 +191,6 @@ namespace MetadataExtractor.Formats.Icc
                 // If an error is to be reported, it should be done during the extraction process.
                 return null;
             }
-        }
-
-        private static string FormatDoubleAsString(double value, int precision, bool zeroes)
-        {
-            if (precision < 1)
-                return string.Empty + (long)Math.Round(value);
-
-            var intPart = Math.Abs((long)value);
-            long rest = (int)(long)Math.Round((Math.Abs(value) - intPart) * Math.Pow(10, precision));
-            var restKept = rest;
-            var res = string.Empty;
-            for (var i = precision; i > 0; i--)
-            {
-                var cour = unchecked((byte)Math.Abs(rest % 10));
-                rest /= 10;
-                if (res.Length > 0 || zeroes || cour != 0 || i == 1)
-                    res = cour + res;
-            }
-
-            intPart += rest;
-            var isNegative = value < 0 && (intPart != 0 || restKept != 0);
-            return (isNegative ? "-" : string.Empty) + intPart + "." + res;
         }
 
         private string? GetRenderingIntentDescription()

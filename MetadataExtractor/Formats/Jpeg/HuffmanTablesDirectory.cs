@@ -5,37 +5,36 @@ namespace MetadataExtractor.Formats.Jpeg
     /// <summary>Directory of tables for the DHT (Define Huffman Table(s)) segment.</summary>
     /// <author>Nadahar</author>
     /// <author>Kevin Mott https://github.com/kwhopper</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
     public sealed class HuffmanTablesDirectory : Directory
     {
         public const int TagNumberOfTables = 1;
 
-        public static readonly byte[] TypicalLuminanceDcLengths = {
+        public static ReadOnlySpan<byte> TypicalLuminanceDcLengths => [
             0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01,
             0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-        };
+        ];
 
-        public static readonly byte[] TypicalLuminanceDcValues = {
+        public static ReadOnlySpan<byte> TypicalLuminanceDcValues => [
             0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
             0x08, 0x09, 0x0A, 0x0B
-        };
+        ];
 
-        public static readonly byte[] TypicalChrominanceDcLengths = {
+        public static ReadOnlySpan<byte> TypicalChrominanceDcLengths => [
             0x00, 0x03, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
             0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00
-        };
+        ];
 
-        public static readonly byte[] TypicalChrominanceDcValues = {
+        public static ReadOnlySpan<byte> TypicalChrominanceDcValues => [
             0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
             0x08, 0x09, 0x0A, 0x0B
-        };
+        ];
 
-        public static readonly byte[] TypicalLuminanceAcLengths = {
+        public static ReadOnlySpan<byte> TypicalLuminanceAcLengths => [
             0x00, 0x02, 0x01, 0x03, 0x03, 0x02, 0x04, 0x03,
             0x05, 0x05, 0x04, 0x04, 0x00, 0x00, 0x01, 0x7D
-        };
+        ];
 
-        public static readonly byte[] TypicalLuminanceAcValues = {
+        public static ReadOnlySpan<byte> TypicalLuminanceAcValues => [
             0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12,
             0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
             0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xA1, 0x08,
@@ -57,14 +56,14 @@ namespace MetadataExtractor.Formats.Jpeg
             0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA,
             0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8,
             0xF9, 0xFA
-        };
+        ];
 
-        public static readonly byte[] TypicalChrominanceAcLengths = {
+        public static ReadOnlySpan<byte> TypicalChrominanceAcLengths => [
             0x00, 0x02, 0x01, 0x02, 0x04, 0x04, 0x03, 0x04,
             0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02, 0x77
-        };
+        ];
 
-        public static readonly byte[] TypicalChrominanceAcValues = {
+        public static ReadOnlySpan<byte> TypicalChrominanceAcValues => [
             0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21,
             0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71,
             0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91,
@@ -86,7 +85,7 @@ namespace MetadataExtractor.Formats.Jpeg
             0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9,
             0xEA, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8,
             0xF9, 0xFA
-        };
+        ];
 
         private static readonly Dictionary<int, string> _tagNameMap = new()
         {
@@ -227,18 +226,18 @@ namespace MetadataExtractor.Formats.Jpeg
             if (TableClass == HuffmanTableClass.DC)
             {
                 return
-                    _lengthBytes.EqualTo(HuffmanTablesDirectory.TypicalLuminanceDcLengths) &&
-                    _valueBytes.EqualTo(HuffmanTablesDirectory.TypicalLuminanceDcValues) ||
-                    _lengthBytes.EqualTo(HuffmanTablesDirectory.TypicalChrominanceDcLengths) &&
-                    _valueBytes.EqualTo(HuffmanTablesDirectory.TypicalChrominanceDcValues);
+                    _lengthBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalLuminanceDcLengths) &&
+                    _valueBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalLuminanceDcValues) ||
+                    _lengthBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalChrominanceDcLengths) &&
+                    _valueBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalChrominanceDcValues);
             }
             else if (TableClass == HuffmanTableClass.AC)
             {
                 return
-                    _lengthBytes.EqualTo(HuffmanTablesDirectory.TypicalLuminanceAcLengths) &&
-                    _valueBytes.EqualTo(HuffmanTablesDirectory.TypicalLuminanceAcValues) ||
-                    _lengthBytes.EqualTo(HuffmanTablesDirectory.TypicalChrominanceAcLengths) &&
-                    _valueBytes.EqualTo(HuffmanTablesDirectory.TypicalChrominanceAcValues);
+                    _lengthBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalLuminanceAcLengths) &&
+                    _valueBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalLuminanceAcValues) ||
+                    _lengthBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalChrominanceAcLengths) &&
+                    _valueBytes.AsSpan().SequenceEqual(HuffmanTablesDirectory.TypicalChrominanceAcValues);
             }
             return false;
         }

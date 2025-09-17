@@ -12,14 +12,9 @@ namespace MetadataExtractor.Formats.Exif.Makernotes
     /// </remarks>
     /// <author>Kevin Mott https://github.com/kwhopper</author>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-    [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
-    public sealed class OlympusEquipmentMakernoteDescriptor : TagDescriptor<OlympusEquipmentMakernoteDirectory>
+    public sealed class OlympusEquipmentMakernoteDescriptor(OlympusEquipmentMakernoteDirectory directory)
+        : TagDescriptor<OlympusEquipmentMakernoteDirectory>(directory)
     {
-        public OlympusEquipmentMakernoteDescriptor(OlympusEquipmentMakernoteDirectory directory)
-            : base(directory)
-        {
-        }
-
         public override string? GetDescription(int tagType)
         {
             return tagType switch

@@ -1,6 +1,6 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-namespace MetadataExtractor.Tests.IO
+namespace MetadataExtractor.IO
 {
     /// <summary>Unit tests for <see cref="IndexedSeekingReader"/>.</summary>
     /// <author>Drew Noakes https://drewnoakes.com</author>
@@ -33,13 +33,13 @@ namespace MetadataExtractor.Tests.IO
 
         private void DeleteTempFile()
         {
-            if (_stream != null)
+            if (_stream is not null)
             {
                 _stream.Dispose();
                 _stream = null;
             }
 
-            if (_tempFile != null)
+            if (_tempFile is not null)
             {
                 if (File.Exists(_tempFile))
                     File.Delete(_tempFile);

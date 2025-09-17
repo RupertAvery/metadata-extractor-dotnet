@@ -1,9 +1,7 @@
 // Copyright (c) Drew Noakes and contributors. All Rights Reserved. Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
-#if !NETSTANDARD1_3
 using System.Globalization;
 using System.ComponentModel;
-#endif
 
 // TODO operator overloads
 
@@ -15,10 +13,8 @@ namespace MetadataExtractor
     /// Note that any <see cref="Rational"/> with a numerator of zero will be treated as zero, even if the denominator is also zero.
     /// </remarks>
     /// <author>Drew Noakes https://drewnoakes.com</author>
-#if !NETSTANDARD1_3
     [Serializable]
     [TypeConverter(typeof(RationalConverter))]
-#endif
     public readonly struct Rational : IConvertible, IEquatable<Rational>
     {
         /// <summary>Gets the denominator.</summary>
@@ -27,7 +23,7 @@ namespace MetadataExtractor
         /// <summary>Gets the numerator.</summary>
         public long Numerator { get; }
 
-        /// <summary>Initialises a new instance with the <paramref name="numerator"/> and <paramref name="denominator"/>.</summary>
+        /// <summary>Initializes a new instance with the <paramref name="numerator"/> and <paramref name="denominator"/>.</summary>
         public Rational(long numerator, long denominator)
         {
             Numerator = numerator;
@@ -104,7 +100,7 @@ namespace MetadataExtractor
         /// <remarks>May incur truncation.</remarks>
         public decimal ToDecimal() => Denominator == 0 ? 0M : Numerator / (decimal)Denominator;
 
-        /// <summary>Returns <c>true</c> if the value is non-zero, otherwise <c>false</c>.</summary>
+        /// <summary>Returns <see langword="true"/> if the value is non-zero, otherwise <see langword="false"/>.</summary>
         public bool ToBoolean() => Numerator != 0 && Denominator != 0;
 
         #region IConvertible
@@ -233,12 +229,20 @@ namespace MetadataExtractor
 
         public override bool Equals(object? obj)
         {
-            if (obj is null)
-                return false;
             return obj is Rational rational && Equals(rational);
         }
 
-        public override int GetHashCode() => unchecked(Denominator.GetHashCode() * 397) ^ Numerator.GetHashCode();
+        public override int GetHashCode()
+        {
+#if NET8_0_OR_GREATER
+            HashCode hash = new();
+            hash.Add(Denominator);
+            hash.Add(Numerator);
+            return hash.ToHashCode();
+#else
+            return unchecked(Denominator.GetHashCode() * 397) ^ Numerator.GetHashCode();
+#endif
+        }
 
         #endregion
 
@@ -304,10 +308,9 @@ namespace MetadataExtractor
 
         #region RationalConverter
 
-#if !NETSTANDARD1_3
         private sealed class RationalConverter : TypeConverter
         {
-            public override bool CanConvertFrom(ITypeDescriptorContext context, Type sourceType)
+            public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType)
             {
                 if (sourceType == typeof(string) ||
                     sourceType == typeof(Rational) ||
@@ -318,11 +321,8 @@ namespace MetadataExtractor
                 return base.CanConvertFrom(context, sourceType);
             }
 
-            public override object ConvertFrom(ITypeDescriptorContext context, CultureInfo culture, object value)
+            public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value)
             {
-                if (value is null)
-                    return base.ConvertFrom(context, culture, null);
-
                 var type = value.GetType();
 
                 if (type == typeof(string))
@@ -349,9 +349,8 @@ namespace MetadataExtractor
                 return new Rational(Convert.ToInt64(value), 1);
             }
 
-            public override bool CanConvertTo(ITypeDescriptorContext context, Type destinationType) => false;
+            public override bool CanConvertTo(ITypeDescriptorContext? context, [NotNullWhen(true)] Type? destinationType) => false;
         }
-#endif
 
         #endregion
     }

@@ -55,12 +55,7 @@ namespace MetadataExtractor.Formats.Tga
 
             string GetString(int length)
             {
-                var buffer = new byte[length];
-                reader.GetBytes(buffer, 0, length);
-                int i = 0;
-                while (i < buffer.Length && buffer[i] != '\0')
-                    ++i;
-                return Encoding.ASCII.GetString(buffer, 0, i).TrimEnd();
+                return reader.GetNullTerminatedString(length, Encoding.ASCII, moveToMaxLength: true).TrimEnd();
             }
 
             bool TryGetDateTime(out DateTime dateTime)

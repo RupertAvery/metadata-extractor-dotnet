@@ -7,15 +7,24 @@ namespace MetadataExtractor.Formats.QuickTime
     /// </summary>
     public static class QuickTimeReaderExtensions
     {
-        [SuppressMessage("ReSharper", "InconsistentNaming")]
         public static string Get4ccString(this SequentialReader reader)
         {
-            var sb = new StringBuilder(4);
-            sb.Append((char)reader.GetByte());
-            sb.Append((char)reader.GetByte());
-            sb.Append((char)reader.GetByte());
-            sb.Append((char)reader.GetByte());
-            return sb.ToString();
+            // https://en.wikipedia.org/wiki/FourCC
+
+            Span<byte> bytes = stackalloc byte[4];
+
+            reader.GetBytes(bytes);
+
+            // NOTE we cannot just use Encoding.ASCII here, as that can replace certain non-printable characters with '?'
+            Span<char> chars =
+            [
+                (char)bytes[0],
+                (char)bytes[1],
+                (char)bytes[2],
+                (char)bytes[3]
+            ];
+
+            return chars.ToString();
         }
 
         public static decimal Get16BitFixedPoint(this SequentialReader reader)
@@ -52,7 +61,7 @@ namespace MetadataExtractor.Formats.QuickTime
             {
                 var val = reader.GetS32BitFixedPoint();
                 // the right column is fixed 2.30 instead of 16.16
-                if (i == 2 || i == 5 || i == 8)
+                if (i is 2 or 5 or 8)
                 {
                     val /= 0x4000;
                 }
