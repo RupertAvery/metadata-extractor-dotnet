@@ -24,7 +24,8 @@ public sealed class WebMDirectory : Directory
             { TagComment, "Comment" }
         };
 
-    public override string Name => "WebM";
+    public override string Name => "WebM Directory";
+
     public WebMDirectory() : base(TagNameMap)
     {
         SetDescriptor(new WebMDescriptor(this));
