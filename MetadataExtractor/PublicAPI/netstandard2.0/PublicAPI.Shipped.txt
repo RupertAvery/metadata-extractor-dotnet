@@ -2320,6 +2320,13 @@ const MetadataExtractor.Formats.Wav.WavFormatDirectory.TagFormat = 1 -> int
 const MetadataExtractor.Formats.Wav.WavFormatDirectory.TagSamplesPerSec = 3 -> int
 const MetadataExtractor.Formats.Wav.WavFormatDirectory.TagSubformat = 9 -> int
 const MetadataExtractor.Formats.Wav.WavFormatDirectory.TagValidBitsPerSample = 7 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagTitle = 1 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagDuration = 2 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagDateUtc = 3 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagMuxingApp = 4 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagWritingApp = 5 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagEncoder = 6 -> int
+const MetadataExtractor.Formats.WebM.WebMDirectory.TagComment = 7 -> int
 const MetadataExtractor.Formats.WebP.WebPDirectory.TagHasAlpha = 3 -> int
 const MetadataExtractor.Formats.WebP.WebPDirectory.TagImageHeight = 1 -> int
 const MetadataExtractor.Formats.WebP.WebPDirectory.TagImageWidth = 2 -> int
@@ -3847,6 +3854,11 @@ MetadataExtractor.Formats.Wav.WavFormatHandler.WavFormatHandler(System.Collectio
 MetadataExtractor.Formats.Wav.WavMetadataReader
 MetadataExtractor.Formats.Wav.WavRiffHandler
 MetadataExtractor.Formats.Wav.WavRiffHandler.WavRiffHandler(System.Collections.Generic.List<MetadataExtractor.Directory!>! directories) -> void
+MetadataExtractor.Formats.WebM.WebMDescriptor
+MetadataExtractor.Formats.WebM.WebMDescriptor.WebMDescriptor(MetadataExtractor.Formats.WebM.WebMDirectory! directory) -> void
+MetadataExtractor.Formats.WebM.WebMDirectory
+MetadataExtractor.Formats.WebM.WebMDirectory.WebMDirectory() -> void
+MetadataExtractor.Formats.WebM.WebMMetadataReader
 MetadataExtractor.Formats.WebP.WebPDescriptor
 MetadataExtractor.Formats.WebP.WebPDescriptor.WebPDescriptor(MetadataExtractor.Formats.WebP.WebPDirectory! directory) -> void
 MetadataExtractor.Formats.WebP.WebPDirectory
@@ -4236,6 +4248,7 @@ override MetadataExtractor.Formats.Wav.WavFormatDescriptor.GetDescription(int ta
 override MetadataExtractor.Formats.Wav.WavFormatDirectory.Name.get -> string!
 override MetadataExtractor.Formats.Wav.WavRiffHandler.ShouldAcceptList(System.ReadOnlySpan<byte> fourCc) -> bool
 override MetadataExtractor.Formats.Wav.WavRiffHandler.ShouldAcceptRiffIdentifier(System.ReadOnlySpan<byte> identifier) -> bool
+override MetadataExtractor.Formats.WebM.WebMDirectory.Name.get -> string!
 override MetadataExtractor.Formats.WebP.WebPDirectory.Name.get -> string!
 override MetadataExtractor.Formats.Xmp.XmpDirectory.Name.get -> string!
 override MetadataExtractor.GeoLocation.Equals(object? obj) -> bool
@@ -4367,6 +4380,7 @@ static MetadataExtractor.Formats.Tiff.TiffReader.ProcessTiff(MetadataExtractor.I
 static MetadataExtractor.Formats.Wav.WavFormatHandler.Populate(MetadataExtractor.Formats.Wav.WavFormatDirectory! directory, MetadataExtractor.IO.SequentialReader! reader, int chunkSize) -> void
 static MetadataExtractor.Formats.Wav.WavMetadataReader.ReadMetadata(string! filePath) -> System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory!>!
 static MetadataExtractor.Formats.Wav.WavMetadataReader.ReadMetadata(System.IO.Stream! stream) -> System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory!>!
+static MetadataExtractor.Formats.WebM.WebMMetadataReader.ReadMetadata(System.IO.Stream! stream) -> System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory!>!
 static MetadataExtractor.Formats.WebP.WebPMetadataReader.ReadMetadata(string! filePath) -> System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory!>!
 static MetadataExtractor.Formats.WebP.WebPMetadataReader.ReadMetadata(System.IO.Stream! stream) -> System.Collections.Generic.IReadOnlyList<MetadataExtractor.Directory!>!
 static MetadataExtractor.GeoLocation.DecimalToDegreesMinutesSeconds(double value) -> double[]!

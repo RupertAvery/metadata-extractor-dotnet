@@ -2,8 +2,7 @@
 
 namespace MetadataExtractor.Formats.WebM
 {
-#pragma warning disable RS0016
-    public sealed class WebMMetadataReader
+    public static class WebMMetadataReader
     {
         // EBML / Matroska element IDs (subset)
         private const uint Ebml = 0x1A45DFA3;
@@ -24,21 +23,21 @@ namespace MetadataExtractor.Formats.WebM
         private const uint TagString = 0x4487;
         //private const uint TagBinary = 0x4485;
 
-        public static bool CanProcess(Stream stream)
-        {
-            if (!stream.CanSeek || stream.Length < 4)
-                return false;
+        //public static bool CanProcess(Stream stream)
+        //{
+        //    if (!stream.CanSeek || stream.Length < 4)
+        //        return false;
 
-            long pos = stream.Position;
-            try
-            {
-                return ReadUInt32(stream) == Ebml;
-            }
-            finally
-            {
-                stream.Position = pos;
-            }
-        }
+        //    long pos = stream.Position;
+        //    try
+        //    {
+        //        return ReadUInt32(stream) == Ebml;
+        //    }
+        //    finally
+        //    {
+        //        stream.Position = pos;
+        //    }
+        //}
 
         public static IReadOnlyList<Directory> ReadMetadata(Stream stream)
         {
@@ -353,6 +352,5 @@ namespace MetadataExtractor.Formats.WebM
         #endregion
     }
 
-#pragma warning restore RS0016
 
 }

@@ -2,9 +2,7 @@
 
 namespace MetadataExtractor.Formats.WebM;
 
-#pragma warning disable RS0016
 public class WebMDescriptor(WebMDirectory directory)
-#pragma warning restore RS0016
     : TagDescriptor<WebMDirectory>(directory)
 {
 }
